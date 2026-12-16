@@ -25,5 +25,11 @@ export const TEAMS = ["wij", "zij"];
 // total wins; level totals play on.
 export const TARGET = 151;
 
+// Rounding to tens: a last digit of ROUND_UP_FROM or more rounds up
+// (85 -> 9, 84 -> 8). Each team is rounded on its own, so a round can add up
+// to 17. To be confirmed with the table (maybe 46 -> 4, 47 -> 5): change it
+// here only.
+export const ROUND_UP_FROM = 5;
+
 // Everyone has dealt once after this many rounds; the sheet draws a line.
 export const ROUNDS_PER_CYCLE = 4;

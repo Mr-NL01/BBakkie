@@ -6,6 +6,7 @@ import {
   BID_OPTIONS,
   TEAMS,
   TARGET,
+  ROUND_UP_FROM,
 } from "./config.js";
 
 // Jas-boek scoring + state machine. NO DOM ACCESS, no storage — testable in
@@ -61,6 +62,8 @@ function validateRound(round) {
     if (nat && pit === playing) throw new Error("round: the playing team can't be both pit and nat");
     return;
   }
+  // Nat by the button needs no card points: they don't change the score.
+  if (!entered && nat) return;
   if (!entered || !TEAMS.includes(entered.team)) throw new Error("round: card points missing");
   const p = entered.points;
   if (!Number.isInteger(p) || p < 0 || p > roundTotal(trump)) {
@@ -72,8 +75,9 @@ function validateRound(round) {
 //   playing: "wij" | "zij",            team that plays (won the bidding)
 //   trump: "clubs" | ... | "sans",
 //   bid: 70..160,                      decides nat, never added to the score
-//   entered: { team, points },         card points of ONE team (either);
-//                                      ignored when pit is set
+//   entered: { team, points } | null,  card points of ONE team (either);
+//                                      ignored when pit is set, optional
+//                                      with the Nat button
 //   roem: { wij: [20, 70], zij: [] },  klopjes, both teams
 //   nat: boolean,                      manual Nat button
 //   pit: null | "wij" | "zij",         team that took every trick
@@ -87,10 +91,13 @@ export function scoreRound(round) {
   const total = roundTotal(trump);
   const roem = { wij: sum(round.roem.wij || []), zij: sum(round.roem.zij || []) };
 
-  const cards = {};
+  // null: not counted (Nat button without card points).
+  let cards = {};
   if (pit) {
     cards[pit] = total;
     cards[otherTeam(pit)] = 0;
+  } else if (!round.entered) {
+    cards = null;
   } else {
     cards[round.entered.team] = round.entered.points;
     cards[otherTeam(round.entered.team)] = total - round.entered.points;
@@ -98,7 +105,7 @@ export function scoreRound(round) {
 
   // Nat = CARD points below the bid; klopjes don't count, exactly the bid
   // is made. A defenders' pit leaves 0 cards, so that's always nat too.
-  const natAuto = cards[playing] < bid;
+  const natAuto = cards !== null && cards[playing] < bid;
   const isNat = round.nat || natAuto;
 
   const score = {};
@@ -119,7 +126,7 @@ export function scoreRound(round) {
 // The sheet in tens (162 -> 16): what the game is played to (TARGET).
 // Games are always stored in full points.
 export function roundScore(points) {
-  return Math.round(points / 10);
+  return Math.floor(points / 10) + (points % 10 >= ROUND_UP_FROM ? 1 : 0);
 }
 
 // ---- games (pure: every change returns a new game object) ----
@@ -130,7 +137,15 @@ export function roundScore(points) {
 //   current: null | { playing, trump, bid, roem } — the round being played,
 //   keepPlaying: true once the table chose to play on after a winner }
 
+// players: null, or 4 names in seating order (clockwise): Wij, Zij, Wij,
+// Zij — so the deal passes from team to team. firstDealer is a seat index.
 export function newGame({ id, name, createdAt, teams, players = null, firstDealer = 0 }) {
+  if (players !== null) {
+    if (!Array.isArray(players) || players.length !== 4 || players.some((p) => typeof p !== "string" || !p.trim())) {
+      throw new Error("newGame: players must be null or 4 names");
+    }
+    if (!Number.isInteger(firstDealer) || firstDealer < 0 || firstDealer > 3) throw new Error(`newGame: bad dealer ${firstDealer}`);
+  }
   return {
     id,
     name,
@@ -145,7 +160,7 @@ export function newGame({ id, name, createdAt, teams, players = null, firstDeale
 }
 
 // After any change to the rounds: "keep playing" only means something while
-// the game has a winner (an edit or undo can take that away again).
+// the game has a winner (an edit can take that away again).
 function settle(game) {
   return game.keepPlaying && !gameResult(game) ? { ...game, keepPlaying: false } : game;
 }
@@ -164,9 +179,6 @@ export function replaceRound(game, index, round) {
   return settle({ ...game, rounds });
 }
 
-export function removeLastRound(game) {
-  return settle({ ...game, rounds: game.rounds.slice(0, -1) });
-}
 
 // Rounded totals add up the ROUNDED rows, so the sheet always adds up to
 // what is on screen (like the old app, and like paper).
@@ -230,30 +242,51 @@ function emptyDraft(playing) {
 }
 
 // game.current + the draft as a scoreRound() round, or null while the card
-// points are still missing.
+// points are still missing (not needed for pit or the Nat button).
 function buildRound(current, draft) {
-  if (!draft.pit && draft.digits === "") return null;
+  if (!draft.pit && !draft.nat && draft.digits === "") return null;
   return {
     playing: current.playing,
     trump: current.trump,
     bid: current.bid,
-    entered: draft.pit ? null : { team: draft.entryTeam, points: Number(draft.digits) },
+    entered: draft.pit || draft.digits === "" ? null : { team: draft.entryTeam, points: Number(draft.digits) },
     roem: structuredClone(current.roem),
     nat: draft.nat,
     pit: draft.pit,
   };
 }
 
-export function createEngine() {
+// Players of one team, from game.players (seating order Wij, Zij, Wij, Zij).
+export function teamPlayers(game, team) {
+  if (!game.players) return null;
+  const first = team === "wij" ? 0 : 1;
+  return [game.players[first], game.players[first + 2]];
+}
+
+// init (from storage.js via main.js): saved games, the game that was open
+// when the app was closed (reopened straight onto its sheet), and the
+// rounded/full sheet setting.
+export function createEngine({ games = [], openId = null, rounded = true, light = false } = {}) {
+  const reopen = games.find((g) => g.id === openId) || null;
   let state = {
-    screen: "OVERVIEW",
-    game: null, // the open game; kept in memory until phase 5 adds storage
+    screen: reopen ? "SHEET" : "OVERVIEW",
+    games: structuredClone(games), // every saved game; the open one may be newer in `game`
+    game: reopen ? structuredClone(reopen) : null, // the open game
+    confirmDelete: null, // id of the game the "Delete?" question is about
+    confirmLeave: false, // "Leave this game?" asked after ‹ on the sheet
     panel: null, // START ROUND panel: { playing, trump, bid } while open
     draft: null, // ROUND_INPUT only
-    undo: null, // { current, draft } of the round just saved, while Undo is offered
     edit: null, // { index, current } while an earlier round is being corrected
-    rounded: true, // sheet in tens (162 -> 16), or full points
+    rounded: Boolean(rounded), // sheet in tens (162 -> 16), or full points
+    light: Boolean(light), // light mode: white background, black numbers
+    settingsOpen: false,
   };
+
+  // All games with the open one up to date, newest first.
+  function allGames() {
+    const list = state.game ? state.games.map((g) => (g.id === state.game.id ? state.game : g)) : state.games;
+    return [...list].sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
+  }
 
   // The round the start panel, klopjes and score screen work on: the one
   // being played, or a copy of an earlier one while it is corrected.
@@ -270,17 +303,25 @@ export function createEngine() {
     const result = state.game ? gameResult(state.game) : null;
     return {
       screen: state.screen,
+      // Everything storage.js needs to save; the overview lists them.
+      games: structuredClone(allGames()),
+      openId: state.game ? state.game.id : null,
+      confirmDelete: state.confirmDelete,
+      confirmLeave: state.confirmLeave,
       game: state.game ? structuredClone(state.game) : null,
+      // Who deals the next round (or the one being played), or null.
+      dealer: state.game && state.game.players ? state.game.players[dealerIndex(state.game, state.game.rounds.length)] : null,
       // The round on the score screen / start panel (see active()).
       active: a ? structuredClone(a) : null,
       // 0-based index of the earlier round being corrected, or null.
       editIndex: state.edit ? state.edit.index : null,
       panel: state.panel ? { ...state.panel } : null,
       draft: state.draft ? { ...state.draft } : null,
-      canUndo: Boolean(state.undo),
       // Live score of the end-of-round entry — what Save would write — or null.
       preview: round ? scoreRound(round) : null,
       rounded: state.rounded,
+      light: state.light,
+      settingsOpen: state.settingsOpen,
       totals: state.game ? gameTotals(state.game, state.rounded) : null,
       result,
       // Winner reached and not played on: the sheet shows the result.
@@ -319,22 +360,100 @@ export function createEngine() {
   }
 
   // id/name/createdAt come from main.js — the engine has no clock.
-  function startGame({ id, name, createdAt }) {
+  // teams / players / firstDealer as in newGame().
+  function startGame(options) {
     if (state.screen !== "NEW_GAME") return;
-    state.game = newGame({ id, name, createdAt });
+    state.game = newGame(options);
+    state.games = [...state.games, state.game];
     go("SHEET");
   }
 
+  // Continue (or look at) a saved game.
+  function openGame(id) {
+    if (state.screen !== "OVERVIEW" || state.confirmDelete) return;
+    const g = state.games.find((x) => x.id === id);
+    if (!g) return;
+    state.game = structuredClone(g);
+    go("SHEET");
+  }
+
+  // Close the open game: it goes back into the list as it is now.
+  function closeGame() {
+    if (!state.game) return;
+    state.games = allGames();
+    state.game = null;
+  }
+
+  // ‹ in the header. On the sheet it first asks "Leave this game?".
   function back() {
     if (state.panel) return;
-    state.undo = null;
-    if (state.screen === "NEW_GAME" || state.screen === "SHEET") go("OVERVIEW");
+    if (state.screen === "NEW_GAME") go("OVERVIEW");
+    if (state.screen === "SHEET" && !state.confirmLeave) {
+      state.confirmLeave = true;
+      emit();
+    }
+  }
+
+  function cancelLeave() {
+    if (!state.confirmLeave) return;
+    state.confirmLeave = false;
+    emit();
+  }
+
+  // To the games list; the game is saved as it is. Also "Done" after a win.
+  function leaveGame() {
+    if (state.screen !== "SHEET" || state.panel) return;
+    state.confirmLeave = false;
+    closeGame();
+    go("OVERVIEW");
+  }
+
+  // Delete from the overview, always after "Delete?" — there is no undo.
+  function askDelete(id) {
+    if (state.screen !== "OVERVIEW" || !state.games.some((g) => g.id === id)) return;
+    state.confirmDelete = id;
+    emit();
+  }
+
+  function cancelDelete() {
+    if (!state.confirmDelete) return;
+    state.confirmDelete = null;
+    emit();
+  }
+
+  function confirmDelete() {
+    if (!state.confirmDelete) return;
+    state.games = state.games.filter((g) => g.id !== state.confirmDelete);
+    state.confirmDelete = null;
+    emit();
+  }
+
+  // ---- settings (panel from the overview or the sheet) ----
+
+  function openSettings() {
+    if ((state.screen !== "OVERVIEW" && state.screen !== "SHEET") || state.panel || state.confirmLeave || state.confirmDelete) return;
+    state.settingsOpen = true;
+    emit();
+  }
+
+  function closeSettings() {
+    if (!state.settingsOpen) return;
+    state.settingsOpen = false;
+    emit();
   }
 
   // Sheet in tens or in full points.
+  function setRounded(on) {
+    state.rounded = Boolean(on);
+    emit();
+  }
+
   function toggleRounded() {
-    if (state.screen !== "SHEET" || state.panel) return;
-    state.rounded = !state.rounded;
+    setRounded(!state.rounded);
+  }
+
+  function setLight(on) {
+    state.light = Boolean(on);
     emit();
   }
 
@@ -342,7 +461,6 @@ export function createEngine() {
   function keepPlaying() {
     if (state.screen !== "SHEET" || state.panel || !state.game || !isFinished(state.game)) return;
     state.game = { ...state.game, keepPlaying: true };
-    state.undo = null;
     emit();
   }
 
@@ -354,7 +472,6 @@ export function createEngine() {
     // A won game only takes new rounds after "Keep playing".
     if (!c && isFinished(state.game) && !state.game.keepPlaying) return;
     state.panel = c ? { playing: c.playing, trump: c.trump, bid: c.bid } : { playing: null, trump: null, bid: null };
-    state.undo = null;
     emit();
   }
 
@@ -421,7 +538,6 @@ export function createEngine() {
     if (!c || state.panel || (state.screen !== "SHEET" && state.screen !== "ROUND_INPUT")) return;
     if (state.draft && state.draft.pit && state.draft.pit !== team) return; // took no tricks
     c.roem[team].push(value);
-    state.undo = null;
     emit();
   }
 
@@ -438,7 +554,6 @@ export function createEngine() {
   function openScore() {
     if (state.screen !== "SHEET" || state.panel || !state.game.current) return;
     state.draft = emptyDraft(state.game.current.playing);
-    state.undo = null;
     go("ROUND_INPUT");
   }
 
@@ -460,7 +575,6 @@ export function createEngine() {
       nat: r.nat,
       pit: r.pit,
     };
-    state.undo = null;
     go("ROUND_INPUT");
   }
 
@@ -484,27 +598,9 @@ export function createEngine() {
       go("SHEET");
       return;
     }
-    state.undo = { current: structuredClone(state.game.current), draft: { ...state.draft } };
     state.game = { ...addRound(state.game, round), current: null };
     state.draft = null;
     go("SHEET");
-  }
-
-  // "Oops, saved too soon": the round comes back off the sheet into the
-  // score screen exactly as it was.
-  function undoSave() {
-    if (!state.undo || state.screen !== "SHEET" || state.panel) return;
-    state.game = { ...removeLastRound(state.game), current: state.undo.current };
-    state.draft = state.undo.draft;
-    state.undo = null;
-    go("ROUND_INPUT");
-  }
-
-  // main.js calls this when the Undo offer times out.
-  function dismissUndo() {
-    if (!state.undo) return;
-    state.undo = null;
-    emit();
   }
 
   function editDraft(fn) {
@@ -577,8 +673,18 @@ export function createEngine() {
     getState,
     openNewGame,
     startGame,
+    openGame,
     back,
+    cancelLeave,
+    leaveGame,
+    askDelete,
+    cancelDelete,
+    confirmDelete,
     toggleRounded,
+    setRounded,
+    setLight,
+    openSettings,
+    closeSettings,
     keepPlaying,
     openStartPanel,
     panelSetPlaying,
@@ -592,8 +698,6 @@ export function createEngine() {
     openEdit,
     cancelScore,
     saveRound,
-    undoSave,
-    dismissUndo,
     setEntryTeam,
     pressDigit,
     backspace,

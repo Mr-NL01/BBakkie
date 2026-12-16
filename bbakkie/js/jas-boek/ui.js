@@ -1,5 +1,14 @@
 import { BID_OPTIONS, ROUNDS_PER_CYCLE, TEAMS } from "./config.js";
-import { scoreRound, roundScore, roundTotal, otherTeam, bidPossible } from "./engine.js";
+import {
+  scoreRound,
+  roundScore,
+  roundTotal,
+  otherTeam,
+  bidPossible,
+  gameTotals,
+  gameResult,
+  teamPlayers,
+} from "./engine.js";
 
 // All DOM reads/writes for Jas-boek. No rules — only rendering a given
 // engine snapshot and exposing element references for main.js. The engine
@@ -46,16 +55,48 @@ export function init() {
     },
     backButtons: Array.from(document.querySelectorAll('[data-action="back"]')),
     overview: {
+      list: document.getElementById("overview-list"),
+      empty: document.getElementById("overview-empty"),
       newButton: document.getElementById("overview-new"),
     },
+    confirm: {
+      overlay: document.getElementById("confirm-delete"),
+      text: document.getElementById("confirm-delete-text"),
+      cancelButton: document.getElementById("confirm-delete-cancel"),
+      okButton: document.getElementById("confirm-delete-ok"),
+    },
+    settings: {
+      overlay: document.getElementById("settings-panel"),
+      rounded: Array.from(document.querySelectorAll("#set-rounded [data-rounded]")),
+      look: Array.from(document.querySelectorAll("#set-look [data-light]")),
+      doneButton: document.getElementById("settings-done"),
+    },
+    gearButtons: Array.from(document.querySelectorAll('[data-action="settings"]')),
+    themeMeta: Array.from(document.querySelectorAll('meta[name="theme-color"]')),
+    leave: {
+      overlay: document.getElementById("confirm-leave"),
+      cancelButton: document.getElementById("confirm-leave-cancel"),
+      okButton: document.getElementById("confirm-leave-ok"),
+    },
     newGame: {
+      form: document.getElementById("new-game-form"),
+      name: document.getElementById("ng-name"),
+      teamWij: document.getElementById("ng-team-wij"),
+      teamZij: document.getElementById("ng-team-zij"),
+      seats: Array.from(document.querySelectorAll("#new-game-form [data-seat]")).sort(
+        (a, b) => Number(a.dataset.seat) - Number(b.dataset.seat),
+      ),
+      hint: document.getElementById("ng-hint"),
+      dealerBlock: document.getElementById("ng-dealer-block"),
+      dealer: document.getElementById("ng-dealer"),
       startButton: document.getElementById("new-game-start"),
     },
     sheet: {
       title: document.getElementById("sheet-title"),
-      display: document.getElementById("sheet-display"),
       teamWij: document.getElementById("sheet-team-wij"),
       teamZij: document.getElementById("sheet-team-zij"),
+      playersWij: document.getElementById("sheet-players-wij"),
+      playersZij: document.getElementById("sheet-players-zij"),
       rows: document.getElementById("sheet-rows"),
       totalWij: document.getElementById("sheet-total-wij"),
       totalZij: document.getElementById("sheet-total-zij"),
@@ -66,9 +107,6 @@ export function init() {
       resultScore: document.getElementById("result-score"),
       keepButton: document.getElementById("result-keep"),
       doneButton: document.getElementById("result-done"),
-      undoBar: document.getElementById("undo-bar"),
-      undoText: document.getElementById("undo-text"),
-      undoButton: document.getElementById("undo-button"),
     },
     round: {
       title: document.getElementById("round-title"),
@@ -89,6 +127,13 @@ export function init() {
       confirmButton: document.getElementById("panel-confirm"),
     },
   };
+
+  for (let seat = 0; seat < 4; seat++) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.dataset.dealer = String(seat);
+    els.newGame.dealer.appendChild(btn);
+  }
 
   BID_OPTIONS.forEach((bid) => {
     const btn = document.createElement("button");
@@ -120,6 +165,109 @@ function noteEl(bid, trump) {
   return note;
 }
 
+// ---- SETTINGS + light mode ----
+
+function renderSettings(state) {
+  const st = els.settings;
+  st.overlay.classList.toggle("active", state.settingsOpen);
+  st.rounded.forEach((b) => b.classList.toggle("on", (b.dataset.rounded === "1") === state.rounded));
+  st.look.forEach((b) => b.classList.toggle("on", (b.dataset.light === "1") === state.light));
+  const root = document.documentElement;
+  if (root.classList.contains("light") !== state.light) {
+    root.classList.toggle("light", state.light);
+    // iOS status bar / browser chrome colour follows the page.
+    els.themeMeta.forEach((m) => m.setAttribute("content", state.light ? "#ffffff" : "#111318"));
+  }
+}
+
+// ---- OVERVIEW ----
+
+function renderOverview(state) {
+  const { games, rounded } = state;
+  const o = els.overview;
+  o.list.innerHTML = "";
+  o.empty.classList.toggle("hidden", games.length > 0);
+  games.forEach((g) => {
+    const totals = gameTotals(g, rounded);
+    const result = gameResult(g);
+    const card = document.createElement("div");
+    card.className = "game-card";
+    if (result) card.classList.add("won");
+
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "game-open";
+    open.dataset.open = g.id;
+    const line1 = document.createElement("span");
+    line1.className = "game-line";
+    const name = document.createElement("span");
+    name.className = "game-name";
+    name.textContent = g.name;
+    const status = document.createElement("span");
+    status.className = "game-status";
+    // The round being played, or the next one to start.
+    status.textContent = result ? `🏆 ${g.teams[result.winner]} won` : g.rounds.length === 0 && !g.current ? "Not started" : `Round ${g.rounds.length + 1}`;
+    line1.append(name, status);
+    const score = document.createElement("span");
+    score.className = "game-score";
+    score.textContent = `${g.teams.wij} ${totals.wij} – ${totals.zij} ${g.teams.zij}`;
+    open.append(line1, score);
+
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "game-delete";
+    del.dataset.delete = g.id;
+    del.setAttribute("aria-label", `Delete ${g.name}`);
+    del.textContent = "🗑";
+
+    card.append(open, del);
+    o.list.appendChild(card);
+  });
+}
+
+function renderConfirm(state) {
+  const c = els.confirm;
+  const g = state.confirmDelete ? state.games.find((x) => x.id === state.confirmDelete) : null;
+  c.overlay.classList.toggle("active", Boolean(g));
+  if (g) c.text.textContent = `Delete game "${g.name}"?`;
+}
+
+// ---- NEW GAME (a plain form: main.js reads it and starts the game) ----
+
+export function resetNewGame(defaultName) {
+  const n = els.newGame;
+  n.form.reset();
+  n.name.placeholder = defaultName;
+}
+
+export function readNewGame() {
+  const n = els.newGame;
+  return {
+    name: n.name.value.trim(),
+    teams: { wij: n.teamWij.value.trim(), zij: n.teamZij.value.trim() },
+    seats: n.seats.map((input) => input.value.trim()),
+  };
+}
+
+// form = { seats, dealer, filled } from main.js.
+export function renderNewGame({ seats, dealer, filled }) {
+  const n = els.newGame;
+  const partly = filled > 0 && filled < 4;
+  n.hint.textContent = partly
+    ? "Fill in all 4 players, or none"
+    : filled === 4
+      ? "Players 1, 2, 3, 4 sit clockwise"
+      : "Players are optional: with all 4, the app shows who deals";
+  n.hint.classList.toggle("warn", partly);
+  n.dealerBlock.classList.toggle("hidden", filled !== 4);
+  n.dealer.querySelectorAll("[data-dealer]").forEach((btn) => {
+    const seat = Number(btn.dataset.dealer);
+    btn.textContent = seats[seat];
+    btn.classList.toggle("on", seat === dealer);
+  });
+  n.startButton.disabled = partly;
+}
+
 // ---- SHEET ----
 
 // What a team's cell says: the score, or "nat" / "pit" in place of a 0.
@@ -135,10 +283,10 @@ function renderSheet(state) {
   const n = game.rounds.length;
   const c = game.current;
   els.sheet.title.textContent = game.name;
-  // Says what a tap switches to.
-  els.sheet.display.textContent = rounded ? "Full" : "Rounded";
   els.sheet.teamWij.textContent = game.teams.wij;
   els.sheet.teamZij.textContent = game.teams.zij;
+  els.sheet.playersWij.textContent = game.players ? teamPlayers(game, "wij").join(" & ") : "";
+  els.sheet.playersZij.textContent = game.players ? teamPlayers(game, "zij").join(" & ") : "";
   els.sheet.totalWij.textContent = String(totals.wij);
   els.sheet.totalZij.textContent = String(totals.zij);
 
@@ -196,6 +344,12 @@ function renderSheet(state) {
 
   els.sheet.klopjes.classList.toggle("hidden", !c);
   els.sheet.mainButton.textContent = c ? "Enter score" : `Start round ${n + 1}`;
+  if (!c && state.dealer) {
+    const sub = document.createElement("span");
+    sub.className = "main-sub";
+    sub.textContent = `${state.dealer} deals`;
+    els.sheet.mainButton.appendChild(sub);
+  }
   els.sheet.mainButton.classList.toggle("hidden", showResult);
   els.sheet.result.classList.toggle("hidden", !showResult);
   if (showResult) {
@@ -203,8 +357,6 @@ function renderSheet(state) {
     els.sheet.resultScore.textContent = `${result.totals.wij} – ${result.totals.zij}`;
   }
 
-  els.sheet.undoBar.classList.toggle("active", state.canUndo);
-  els.sheet.undoText.textContent = `Round ${n} saved`;
 
   const rowCount = n + (c ? 1 : 0);
   if (rowCount !== renderedRowCount) {
@@ -219,6 +371,12 @@ function roundTitle({ game, editIndex }) {
   return `Round ${game.rounds.length + 1}`;
 }
 
+// Start panel title: with player names, who deals this round.
+function panelTitle(state) {
+  const title = roundTitle(state);
+  return state.dealer && state.editIndex === null ? `${title} · ${state.dealer} deals` : title;
+}
+
 // ---- START ROUND panel ----
 
 function renderPanel(state) {
@@ -227,7 +385,7 @@ function renderPanel(state) {
   pe.overlay.classList.toggle("active", Boolean(p));
   if (!p) return;
   const { game } = state;
-  pe.title.textContent = roundTitle(state);
+  pe.title.textContent = panelTitle(state);
   pe.playing.forEach((btn) => {
     btn.textContent = game.teams[btn.dataset.team];
     btn.classList.toggle("on", p.playing === btn.dataset.team);
@@ -315,6 +473,10 @@ function questionText({ game, active: c, draft: d, preview }) {
 
 export function render(state) {
   showScreen(state.screen);
+  renderSettings(state);
+  if (state.screen === "OVERVIEW") renderOverview(state);
+  renderConfirm(state);
+  els.leave.overlay.classList.toggle("active", state.screen === "SHEET" && state.confirmLeave);
   if (state.screen === "SHEET") renderSheet(state);
   if (state.screen === "ROUND_INPUT") renderRound(state);
   renderPanel(state);

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import * as storage from "../js/jas-boek/storage.js";
 import {
   scoreRound,
   roundScore,
@@ -10,6 +11,7 @@ import {
   winner,
   gameResult,
   dealerIndex,
+  teamPlayers,
   createEngine,
 } from "../js/jas-boek/engine.js";
 
@@ -265,6 +267,12 @@ test("10. screens: overview -> new game -> sheet <-> score", () => {
   eq([eng.getState().screen, eng.getState().game.rounds.length], ["SHEET", 0], "Cancel saves nothing");
   eq(eng.getState().game.current.bid, 100, "...and the round stays open");
   eng.back();
+  let st = eng.getState();
+  eq([st.screen, st.confirmLeave], ["SHEET", true], "‹ asks first");
+  eng.cancelLeave();
+  eq([eng.getState().screen, eng.getState().confirmLeave], ["SHEET", false], "Cancel stays");
+  eng.back();
+  eng.leaveGame();
   eq(eng.getState().screen, "OVERVIEW");
 });
 
@@ -313,7 +321,7 @@ test("12. klopjes during the round, kept through the score screen", () => {
   eq(eng.getState().game.current.roem, { wij: [20, 50], zij: [20, 50] }, "klopjes survive Cancel");
 });
 
-test("13. score screen: pad capped at the total, boxes, live preview, save + undo", () => {
+test("13. score screen: pad capped at the total, boxes, live preview, save", () => {
   const eng = onSheet();
   startRound(eng, "zij", "spades", 100);
   eng.openScore();
@@ -342,17 +350,8 @@ test("13. score screen: pad capped at the total, boxes, live preview, save + und
 
   eng.saveRound();
   s = eng.getState();
-  eq([s.screen, s.game.rounds.length, s.game.current, s.canUndo], ["SHEET", 1, null, true]);
+  eq([s.screen, s.game.rounds.length, s.game.current], ["SHEET", 1, null]);
   eq(s.totals, { wij: 42, zij: 120 });
-
-  eng.undoSave();
-  s = eng.getState();
-  eq([s.screen, s.game.rounds.length, s.draft.digits, s.draft.entryTeam], ["ROUND_INPUT", 0, "120", "zij"], "Undo brings the round back as it was");
-  eq(s.game.current.bid, 100);
-  eng.saveRound();
-  eng.dismissUndo();
-  eng.undoSave();
-  eq(eng.getState().game.rounds.length, 1, "no undo once the offer is gone");
 });
 
 test("14. nat, pit and correcting the start from the score screen", () => {
@@ -421,7 +420,7 @@ test("15. correcting an earlier round: score screen filled in, Save replaces it"
   eq(s.game.current, { playing: "zij", trump: "spades", bid: 80, roem: { wij: [50], zij: [] } }, "the open round is untouched");
   eng.saveRound();
   s = eng.getState();
-  eq([s.screen, s.editIndex, s.canUndo, s.game.rounds.length], ["SHEET", null, false, 1]);
+  eq([s.screen, s.editIndex, s.game.rounds.length], ["SHEET", null, 1]);
   eq(s.totals, { wij: 0, zij: 232 });
   eq(s.game.current.bid, 80, "the open round carries on");
 
@@ -454,17 +453,139 @@ test("16. 151 wins: result on the sheet, keep playing, rounded/full sheet", () =
   eq(eng.getState().totals, { wij: 1572, zij: 0 });
   eng.toggleRounded();
 
-  eng.undoSave(); // the winning round comes back
-  eng.cancelScore();
-  eq([eng.getState().showResult, eng.getState().game.current.bid], [false, 160]);
-  eng.openScore();
-  eng.togglePit("wij");
-  eng.saveRound();
   eng.keepPlaying();
   s = eng.getState();
   eq([s.showResult, s.game.keepPlaying, s.result.winner], [false, true, "wij"]);
   startRound(eng, "zij");
   eq(eng.getState().game.current.playing, "zij", "playing on");
+});
+
+test("17. Nat button: Save works without card points", () => {
+  const eng = onSheet();
+  startRound(eng, "zij", "spades", 120);
+  eng.addKlopje("zij", 20);
+  eng.addKlopje("wij", 50);
+  eng.openScore();
+  eq(eng.getState().preview, null, "nothing to save yet");
+  eng.toggleNat();
+  let s = eng.getState();
+  eq([s.preview.wij, s.preview.zij, s.preview.nat, s.preview.cards], [232, 0, true, null], "162 + 50 + 20 to Wij");
+  eng.saveRound();
+  s = eng.getState();
+  eq([s.screen, s.totals, s.game.rounds[0].entered], ["SHEET", { wij: 232, zij: 0 }, null]);
+  // Correcting it later: still nat, no points in the boxes.
+  eng.openEdit(0);
+  s = eng.getState();
+  eq([s.draft.nat, s.draft.digits, s.draft.entryTeam, s.preview.wij], [true, "", "wij", 232]);
+  eng.toggleNat();
+  eq(eng.getState().preview, null, "without Nat the points are needed again");
+  throws(() => scoreRound(round({ entered: null, nat: false })), "no points and no nat");
+});
+
+test("18. games list: new games saved, close, continue, delete after asking", () => {
+  const eng = onSheet(); // game "g"
+  startRound(eng);
+  eng.addKlopje("wij", 20);
+  let s = eng.getState();
+  eq([s.games.length, s.openId, s.games[0].current.roem.wij], [1, "g", [20]], "the open game is in the list, klopjes too");
+  eng.leaveGame();
+  s = eng.getState();
+  eq([s.screen, s.openId, s.games[0].current.bid], ["OVERVIEW", null, 100], "closed with its open round");
+  eng.openNewGame();
+  eng.startGame({ id: "h", name: "Second", createdAt: "2026-12-17T10:00:00Z", teams: { wij: "Ons" } });
+  s = eng.getState();
+  eq([s.game.teams, s.dealer], [{ wij: "Ons", zij: "Zij" }, null]);
+  eng.leaveGame();
+  eq(eng.getState().games.map((g) => g.id), ["h", "g"], "newest first");
+
+  eng.openGame("g");
+  s = eng.getState();
+  eq([s.screen, s.game.id, s.game.current.roem.wij], ["SHEET", "g", [20]], "continue where it was");
+  eng.leaveGame();
+
+  eng.askDelete("nope");
+  eq(eng.getState().confirmDelete, null);
+  eng.askDelete("g");
+  eq(eng.getState().confirmDelete, "g");
+  eng.openGame("h");
+  eq(eng.getState().screen, "OVERVIEW", "the question has to be answered first");
+  eng.cancelDelete();
+  eq(eng.getState().games.length, 2, "Cancel keeps it");
+  eng.askDelete("g");
+  eng.confirmDelete();
+  eq(eng.getState().games.map((g) => g.id), ["h"]);
+
+  // Reopening the app: the game that was open comes straight back.
+  const saved = eng.getState().games;
+  const again = createEngine({ games: saved, openId: "h", rounded: false });
+  eq([again.getState().screen, again.getState().game.name, again.getState().rounded], ["SHEET", "Second", false]);
+  eq(createEngine({ games: saved, openId: "gone" }).getState().screen, "OVERVIEW");
+});
+
+test("19. players: seating order, teams, dealer rotation", () => {
+  const players = ["Ann", "Bas", "Cor", "Dirk"]; // clockwise: Wij, Zij, Wij, Zij
+  const eng = createEngine();
+  eng.openNewGame();
+  eng.startGame({ ...GAME, players, firstDealer: 3 });
+  let s = eng.getState();
+  eq([teamPlayers(s.game, "wij"), teamPlayers(s.game, "zij")], [["Ann", "Cor"], ["Bas", "Dirk"]]);
+  eq(s.dealer, "Dirk", "first dealer");
+  startRound(eng);
+  eq(eng.getState().dealer, "Dirk", "still Dirk while the round is played");
+  eng.openScore();
+  eng.toggleNat();
+  eng.saveRound();
+  eq(eng.getState().dealer, "Ann", "then clockwise");
+  throws(() => newGame({ ...GAME, players: ["Ann", "Bas", ""] }), "all 4 or none");
+  throws(() => newGame({ ...GAME, players, firstDealer: 4 }), "dealer is a seat 0..3");
+});
+
+test("20. storage: round trip, and broken data never breaks the app", () => {
+  const mem = {};
+  globalThis.localStorage = {
+    getItem: (k) => (k in mem ? mem[k] : null),
+    setItem: (k, v) => {
+      mem[k] = String(v);
+    },
+  };
+  eq([storage.loadGames(), storage.loadSettings()], [[], { rounded: true, openId: null, light: false }], "nothing saved yet");
+  const g = newGame(GAME);
+  storage.saveGames([g]);
+  storage.saveSettings({ rounded: false, openId: "g", light: true });
+  eq([storage.loadGames(), storage.loadSettings()], [[g], { rounded: false, openId: "g", light: true }]);
+  mem["bbakkie.jasboek.games.v1"] = "{not json";
+  eq(storage.loadGames(), []);
+  mem["bbakkie.jasboek.games.v1"] = JSON.stringify([g, { id: 5 }, null]);
+  eq(storage.loadGames(), [g], "bad entries are skipped");
+  globalThis.localStorage.setItem = () => {
+    throw new Error("QuotaExceededError");
+  };
+  storage.saveGames([g]); // must not throw
+  delete globalThis.localStorage;
+});
+
+test("21. settings: panel from overview and sheet, rounded/full, light mode", () => {
+  const eng = createEngine({ light: true, rounded: false });
+  let s = eng.getState();
+  eq([s.light, s.rounded, s.settingsOpen], [true, false, false], "from storage");
+  eng.openSettings();
+  eng.setLight(false);
+  eng.setRounded(true);
+  s = eng.getState();
+  eq([s.settingsOpen, s.light, s.rounded], [true, false, true]);
+  eng.closeSettings();
+  eq(eng.getState().settingsOpen, false);
+  eng.openNewGame();
+  eng.openSettings();
+  eq(eng.getState().settingsOpen, false, "not on the new-game form");
+  eng.startGame(GAME);
+  startRound(eng);
+  eng.openStartPanel();
+  eng.openSettings();
+  eq(eng.getState().settingsOpen, false, "not over the start panel");
+  eng.closeStartPanel();
+  eng.openSettings();
+  eq(eng.getState().settingsOpen, true, "on the sheet");
 });
 
 console.log("");

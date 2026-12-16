@@ -1,4 +1,4 @@
-const CACHE_NAME = "bbakkie-v28";
+const CACHE_NAME = "bbakkie-v32";
 
 const ASSETS = [
   "./",
@@ -26,6 +26,7 @@ const ASSETS = [
   "css/jas-boek.css",
   "js/jas-boek/config.js",
   "js/jas-boek/engine.js",
+  "js/jas-boek/storage.js",
   "js/jas-boek/ui.js",
   "js/jas-boek/main.js",
   "manifest.webmanifest",

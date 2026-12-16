@@ -3,6 +3,40 @@
 
 :root {
   --red-suit: #ff5a4f;
+  --on-accent: #06210f; /* text on green / red buttons */
+  --on-danger: #2a0c08;
+}
+
+/* Light mode: white paper, black numbers — for daylight and terraces.
+   Same variables as core.css, so everything follows. */
+html.light {
+  --bg: #ffffff;
+  --surface: #f1f2f4;
+  --text: #111318;
+  --muted: #5b6270;
+  --border: #d2d5db;
+  --accent: #1f9d55;
+  --accent-dark: #1f9d55;
+  --danger: #d63a2a;
+  --red-suit: #d4140b;
+  --on-accent: #ffffff;
+  --on-danger: #ffffff;
+}
+
+html.light .btn-primary {
+  color: var(--on-accent);
+}
+
+/* the plain (Cancel / Keep playing) buttons, visible on white */
+html.light .btn:not(.btn-primary):not(.btn-danger):not(:disabled) {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+html.light .panel-overlay,
+html.light .confirm-overlay {
+  background: rgba(0, 0, 0, 0.35);
 }
 
 .jb-content {
@@ -52,10 +86,228 @@
 
 /* OVERVIEW */
 
+.overview-title {
+  font-size: 1.5rem;
+}
+
 .overview-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.overview-empty {
+  flex: 1;
+}
+
+.overview-empty.hidden {
+  display: none;
+}
+
+/* One saved game: tap to continue; the bin asks before deleting */
+.game-card {
+  display: flex;
+  align-items: stretch;
+  flex-shrink: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.game-card.won {
+  border-color: var(--accent-dark);
+}
+
+.game-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  background: none;
+  border: none;
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.game-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.game-name {
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.game-status {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.game-card.won .game-status {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.game-score {
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.game-delete {
+  width: 56px;
+  background: none;
+  border: none;
+  border-left: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 1.3rem;
+  cursor: pointer;
+}
+
+/* "Delete this game?" */
+.confirm-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: rgba(0, 0, 0, 0.6);
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.confirm-overlay.active {
+  display: flex;
+}
+
+.confirm-box {
+  width: 100%;
+  max-width: 360px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 20px 16px 16px;
+}
+
+.confirm-text {
+  margin: 0 0 18px;
+  text-align: center;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+/* small print under the question */
+.confirm-note {
+  margin: -10px 0 18px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.confirm-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.btn-danger {
+  background: var(--danger);
+  color: #fff;
+}
+
+/* NEW GAME */
+
+.ng-form {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  touch-action: pan-y;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ng-label {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+/* 16px+ so iOS doesn't zoom in on focus */
+.ng-input {
+  width: 100%;
+  height: 48px;
+  padding: 0 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 1.05rem;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.ng-input:focus {
+  outline: none;
+  border-color: var(--text);
+}
+
+.ng-input::placeholder {
+  color: var(--muted);
+  opacity: 0.7;
+}
+
+.ng-teams {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.ng-team {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ng-team-name {
+  font-weight: 700;
+}
+
+.ng-hint {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.ng-hint.warn {
+  color: var(--danger);
+}
+
+.ng-dealer-block.hidden {
+  display: none;
+}
+
+.ng-dealer button {
+  font-size: 0.95rem;
+  padding: 0 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Full-height screens (SHEET, ROUND_INPUT): stacked from the top instead of
@@ -73,6 +325,13 @@
   max-width: 480px;
   margin-left: auto;
   margin-right: auto;
+}
+
+/* the home icon stays a small corner icon (it is absolutely placed) */
+.jb-full > .home-link {
+  width: auto;
+  max-width: none;
+  margin: -8px;
 }
 
 .jb-header {
@@ -133,7 +392,7 @@
 .bid-grid button.on {
   background: var(--accent);
   border-color: var(--accent);
-  color: #06210f;
+  color: var(--on-accent);
 }
 
 .bid-grid button:disabled,
@@ -160,9 +419,33 @@
   grid-template-columns: 1fr 1fr;
 }
 
-.sheet-head span,
+.sheet-head > div,
 .sheet-totals span {
   text-align: center;
+}
+
+.sheet-head > div {
+  display: flex;
+  flex-direction: column;
+}
+
+/* "Ann & Cor" under the team name */
+.sheet-players {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.sheet-players:empty {
+  display: none;
+}
+
+/* "Ann deals" under "Start round 5" */
+.main-sub {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 600;
+  opacity: 0.75;
 }
 
 .sheet-head {
@@ -194,7 +477,8 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 40px;
+  /* low rows: many rounds fit on one screen */
+  min-height: 28px;
 }
 
 .sheet-row.cycle-end {
@@ -202,7 +486,8 @@
 }
 
 .sheet-value {
-  font-size: 1.35rem;
+  font-size: 1.2rem;
+  line-height: 1.15;
   font-variant-numeric: tabular-nums;
 }
 
@@ -224,6 +509,7 @@
 
 /* The round being played: highlighted, tappable to correct its start */
 .sheet-row.current {
+  min-height: 40px;
   background: rgba(46, 204, 113, 0.12);
   border-radius: 8px;
   cursor: pointer;
@@ -312,11 +598,12 @@
   color: var(--accent);
 }
 
-.jb-header-toggle {
+/* Settings gear, top right of the overview and the sheet */
+.jb-header-gear {
   justify-self: end;
-  white-space: nowrap;
-  font-size: 0.9rem;
-  color: var(--accent);
+  font-size: 1.6rem;
+  line-height: 1;
+  padding: 8px 2px 8px 16px;
 }
 
 /* The winner, in place of the main button */
@@ -346,34 +633,6 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
-}
-
-/* "Round 5 saved · Undo" — briefly after Save */
-.undo-bar {
-  display: none;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 10px;
-  padding: 6px 6px 6px 14px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  color: var(--muted);
-}
-
-.undo-bar.active {
-  display: flex;
-}
-
-.undo-bar button {
-  background: none;
-  border: none;
-  color: var(--accent);
-  font-family: inherit;
-  font-size: 1rem;
-  font-weight: 700;
-  padding: 8px 12px;
-  cursor: pointer;
 }
 
 /* START ROUND panel — over the sheet, the sheet stays visible above it */
@@ -612,13 +871,13 @@
 .ri-flags button.on {
   background: var(--danger);
   border-color: var(--danger);
-  color: #2a0c08;
+  color: var(--on-danger);
 }
 
 .ri-flags button[data-flag="pit"].on {
   background: var(--accent);
   border-color: var(--accent);
-  color: #06210f;
+  color: var(--on-accent);
 }
 
 .numpad {

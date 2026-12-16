@@ -97,15 +97,17 @@ Game:
   Tap to continue/view; delete with confirmation. Big "New game" button.
   Home icon back to the BBakkie landing page.
 - NEW GAME: name (default date/time), team names (default Wij / Zij),
-  optional 4 player names in seating order (fill them in → the dealer is shown
-  and rotates every round). Start.
+  optional 4 player names, two per team, numbered 1-4 clockwise (Wij, Zij,
+  Wij, Zij). All 4 or none; with all 4, "Who deals first?" and the sheet
+  shows "Ann deals" under "Start round N", rotating clockwise. Start.
+- The game that was open when the app closed opens again on its sheet.
 - SCORE SHEET — what the table looks at during the game: two columns, one
   row per round (bid note like "100♥" small next to the row, "nat"/"pit"
   written in place of 0), totals in big numbers, dealer shown when names are
   known. Between rounds the big button is "Start round N"; during a round
   the current round is a highlighted row, klopjes buttons (+20 +50)
   sit under each team's column, and the big button is "Enter score".
-  Settings icon for rounding and light mode.
+  ⚙︎ (overview and sheet): points rounded (16) or full (162), dark or light.
 - START ROUND (panel over the sheet, no number pad): Who plays? Trumps? Bid
   (2×5 grid)? "Start round" only once all three are chosen. Tapping the
   highlighted row reopens it to correct.
@@ -114,7 +116,8 @@ Game:
   card-point boxes (tap the other box to type that team's points), klopjes
   per team, Nat and Pit, a large number pad, and Save. The live score shows
   in each team's box. Cancel keeps the round open.
-  After Save, "Undo" is offered for a few seconds.
+  No undo bar after Save: tap the round's row to correct it.
+  With the Nat button, Save works without card points.
 
 ## Look
 
@@ -162,5 +165,7 @@ export/backup of history, syncing between phones.
   round (Bram, 16-12-2026, after testing step 3).
 - Game to 151+ (more than 150) on the rounded sheet, not 16 rounds
   (Bram, 16-12-2026).
+- No undo bar; Save allowed after Nat without card points; lower sheet
+  rows (Bram, 16-12-2026, after testing on iPhone).
 - Defenders taking every trick = playing team nat, defenders get round
   total + 100 + all klopjes.

@@ -14,6 +14,14 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" href="assets/icons/favicon.png" />
+  <!-- Light mode before the first paint, so it never flashes dark -->
+  <script>
+    try {
+      if (JSON.parse(localStorage.getItem("bbakkie.jasboek.settings.v1") || "{}").light) {
+        document.documentElement.classList.add("light");
+      }
+    } catch (e) {}
+  </script>
 </head>
 <body>
 
@@ -21,7 +29,7 @@
   <div class="safe-area-cover safe-area-bottom" aria-hidden="true"></div>
 
   <!-- OVERVIEW — saved games, start screen of Jas-boek -->
-  <section id="screen-overview" class="screen">
+  <section id="screen-overview" class="screen jb-full">
     <a href="index.html" class="home-link" aria-label="Back to BBakkie">
       <svg class="home-icon" viewBox="0 0 24 24" aria-hidden="true">
         <path d="M5,9 L10,3.5 Q12,1.5 14,3.5 L19,9 Z" fill="currentColor" />
@@ -30,23 +38,74 @@
         <rect x="9.5" y="15.5" width="5" height="6" fill="var(--bg)" />
       </svg>
     </a>
-    <div class="jb-content">
-      <h1 class="title">Jas-boek</h1>
-      <div id="overview-list" class="overview-list">
-        <p class="jb-placeholder">No games yet</p>
-      </div>
-      <button type="button" id="overview-new" class="btn btn-primary btn-large">New game</button>
-    </div>
+    <header class="jb-header">
+      <span></span>
+      <h1 class="jb-header-title overview-title">Jas-boek</h1>
+      <button type="button" class="jb-header-btn jb-header-gear" data-action="settings" aria-label="Settings">⚙︎</button>
+    </header>
+    <!-- Game cards, newest first (built by ui.js) -->
+    <div id="overview-list" class="overview-list"></div>
+    <p id="overview-empty" class="jb-placeholder overview-empty">No games yet</p>
+    <button type="button" id="overview-new" class="btn btn-primary btn-large">New game</button>
   </section>
 
-  <!-- NEW GAME — name, team names, optional player names (phase 5) -->
-  <section id="screen-new-game" class="screen">
-    <button type="button" class="nav-back" data-action="back" aria-label="Back">‹</button>
-    <div class="jb-content">
-      <h2 class="jb-heading">New game</h2>
-      <p class="jb-placeholder">Names and teams come here</p>
-      <button type="button" id="new-game-start" class="btn btn-primary btn-large">Start</button>
+  <!-- "Delete this game?" — over the overview -->
+  <div id="confirm-delete" class="confirm-overlay">
+    <div class="confirm-box">
+      <p id="confirm-delete-text" class="confirm-text"></p>
+      <div class="confirm-buttons">
+        <button type="button" id="confirm-delete-cancel" class="btn btn-large">Cancel</button>
+        <button type="button" id="confirm-delete-ok" class="btn btn-large btn-danger">Delete</button>
+      </div>
     </div>
+  </div>
+
+  <!-- "Leave this game?" — after ‹ on the sheet -->
+  <div id="confirm-leave" class="confirm-overlay">
+    <div class="confirm-box">
+      <p class="confirm-text">Leave this game?</p>
+      <p class="confirm-note">The game is saved. You can continue it from the list of games.</p>
+      <div class="confirm-buttons">
+        <button type="button" id="confirm-leave-cancel" class="btn btn-large">Cancel</button>
+        <button type="button" id="confirm-leave-ok" class="btn btn-large btn-danger">Leave</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- NEW GAME — everything optional: empty fields use the grey defaults -->
+  <section id="screen-new-game" class="screen jb-full">
+    <header class="jb-header">
+      <button type="button" class="jb-header-btn jb-header-back" data-action="back" aria-label="Back to games">‹</button>
+      <h2 class="jb-header-title">New game</h2>
+      <span></span>
+    </header>
+    <form id="new-game-form" class="ng-form" autocomplete="off">
+      <label class="ng-label" for="ng-name">Name</label>
+      <input id="ng-name" class="ng-input" type="text" maxlength="40" enterkeyhint="done" />
+
+      <div class="ng-teams">
+        <div class="ng-team">
+          <label class="ng-label" for="ng-team-wij">Team 1</label>
+          <input id="ng-team-wij" class="ng-input ng-team-name" type="text" maxlength="16" placeholder="Wij" enterkeyhint="done" />
+          <input class="ng-input" type="text" maxlength="16" data-seat="0" placeholder="Player 1" enterkeyhint="done" />
+          <input class="ng-input" type="text" maxlength="16" data-seat="2" placeholder="Player 3" enterkeyhint="done" />
+        </div>
+        <div class="ng-team">
+          <label class="ng-label" for="ng-team-zij">Team 2</label>
+          <input id="ng-team-zij" class="ng-input ng-team-name" type="text" maxlength="16" placeholder="Zij" enterkeyhint="done" />
+          <input class="ng-input" type="text" maxlength="16" data-seat="1" placeholder="Player 2" enterkeyhint="done" />
+          <input class="ng-input" type="text" maxlength="16" data-seat="3" placeholder="Player 4" enterkeyhint="done" />
+        </div>
+      </div>
+      <p id="ng-hint" class="ng-hint"></p>
+
+      <div id="ng-dealer-block" class="ng-dealer-block">
+        <p class="ng-label">Who deals first?</p>
+        <!-- 4 buttons in seating order (built by ui.js) -->
+        <div id="ng-dealer" class="seg ng-dealer"></div>
+      </div>
+    </form>
+    <button type="button" id="new-game-start" class="btn btn-primary btn-large">Start</button>
   </section>
 
   <!-- SHEET — what the table looks at during the game -->
@@ -54,12 +113,12 @@
     <header class="jb-header">
       <button type="button" class="jb-header-btn jb-header-back" data-action="back" aria-label="Back to games">‹</button>
       <h2 id="sheet-title" class="jb-header-title"></h2>
-      <!-- Sheet in tens (the game is played to 151) or in full points -->
-      <button type="button" id="sheet-display" class="jb-header-btn jb-header-toggle"></button>
+      <!-- Settings: rounded/full points, light mode -->
+      <button type="button" class="jb-header-btn jb-header-gear" data-action="settings" aria-label="Settings">⚙︎</button>
     </header>
     <div class="sheet-head">
-      <span id="sheet-team-wij"></span>
-      <span id="sheet-team-zij"></span>
+      <div><span id="sheet-team-wij"></span><span id="sheet-players-wij" class="sheet-players"></span></div>
+      <div><span id="sheet-team-zij"></span><span id="sheet-players-zij" class="sheet-players"></span></div>
     </div>
     <!-- Rows, plus the highlighted current round (built by ui.js) -->
     <div id="sheet-rows" class="sheet-rows"></div>
@@ -87,10 +146,6 @@
         <button type="button" id="result-keep" class="btn btn-large">Keep playing</button>
         <button type="button" id="result-done" class="btn btn-primary btn-large">Done</button>
       </div>
-    </div>
-    <div id="undo-bar" class="undo-bar">
-      <span id="undo-text"></span>
-      <button type="button" id="undo-button">Undo</button>
     </div>
   </section>
 
@@ -191,6 +246,26 @@
       <!-- 70..160 in a 2x5 grid, built by ui.js from config -->
       <div id="panel-bids" class="bid-grid"></div>
       <button type="button" id="panel-confirm" class="btn btn-primary btn-large" disabled></button>
+    </div>
+  </div>
+
+  <!-- SETTINGS — panel from the overview or the sheet -->
+  <div id="settings-panel" class="panel-overlay">
+    <div class="panel">
+      <div class="panel-head">
+        <h3 class="panel-title">Settings</h3>
+      </div>
+      <p class="panel-q">Points on the sheet</p>
+      <div id="set-rounded" class="seg">
+        <button type="button" data-rounded="1">Rounded (16)</button>
+        <button type="button" data-rounded="0">Full (162)</button>
+      </div>
+      <p class="panel-q">Look</p>
+      <div id="set-look" class="seg">
+        <button type="button" data-light="0">Dark</button>
+        <button type="button" data-light="1">Light</button>
+      </div>
+      <button type="button" id="settings-done" class="btn btn-primary btn-large">Done</button>
     </div>
   </div>
 
