@@ -1,7 +1,8 @@
 # BBakkie
 
 A collection of single-device, pass-and-play party games: Inner Clock (time
-estimation), Mexen (dice) and Dertigen being a dice party game. Vanilla HTML/CSS/JS,
+estimation), Mexen (dice) and Dertigen being a dice party game, plus Jas-boek,
+a Klaverjas score sheet. Vanilla HTML/CSS/JS,
 no build step.
 
 ## Running locally

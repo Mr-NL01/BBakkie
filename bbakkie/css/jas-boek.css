@@ -1,0 +1,642 @@
+/* Jas-boek-specific styles. Self-contained like the other games' sheets:
+   shared bits (buttons, home link, screens) come from core.css. */
+
+:root {
+  --red-suit: #ff5a4f;
+}
+
+.jb-content {
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 24px;
+}
+
+.jb-heading {
+  margin: 0;
+  text-align: center;
+}
+
+.jb-placeholder {
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+}
+
+.hidden {
+  visibility: hidden;
+}
+
+.red {
+  color: var(--red-suit);
+}
+
+/* Back chevron — top-left on NEW_GAME (OVERVIEW has the home icon there). */
+
+.nav-back {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  left: 16px;
+  z-index: 10;
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 2.4rem;
+  line-height: 0.8;
+  padding: 8px 12px;
+  margin: -8px -12px;
+  cursor: pointer;
+}
+
+/* OVERVIEW */
+
+.overview-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Full-height screens (SHEET, ROUND_INPUT): stacked from the top instead of
+   centred, inside the safe areas. */
+
+.screen.jb-full {
+  justify-content: flex-start;
+  align-items: stretch;
+  gap: 10px;
+  padding: max(12px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+}
+
+.jb-full > * {
+  width: 100%;
+  max-width: 480px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.jb-header {
+  display: grid;
+  grid-template-columns: 72px 1fr 72px;
+  align-items: center;
+  min-height: 44px;
+}
+
+.jb-header-title {
+  margin: 0;
+  text-align: center;
+  font-size: 1.1rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.jb-header-meta {
+  text-align: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.jb-header-btn {
+  justify-self: start;
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 1rem;
+  font-weight: 600;
+  padding: 10px 0;
+  cursor: pointer;
+}
+
+.jb-header-back {
+  font-size: 2.4rem;
+  line-height: 0.6;
+}
+
+/* Shared button look for every tappable choice */
+
+.seg button,
+.bid-grid button,
+.klop-buttons button,
+.ri-flags button,
+.numpad button {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 10px;
+  font-family: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.seg button.on,
+.bid-grid button.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #06210f;
+}
+
+.bid-grid button:disabled,
+.klop-buttons button:disabled,
+.ri-flags button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* SHEET — two columns with a line down the middle, like paper */
+
+#screen-sheet {
+  gap: 0;
+}
+
+#screen-sheet .jb-header {
+  margin-bottom: 10px;
+}
+
+.sheet-head,
+.sheet-row,
+.sheet-totals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.sheet-head span,
+.sheet-totals span {
+  text-align: center;
+}
+
+.sheet-head {
+  font-size: 1.2rem;
+  font-weight: 700;
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--text);
+}
+
+/* The middle line is drawn on the whole column block, so it runs unbroken
+   from the team names to the totals. */
+.sheet-head,
+.sheet-rows,
+.sheet-totals {
+  background: linear-gradient(var(--text), var(--text)) center / 2px 100% no-repeat;
+}
+
+.sheet-rows {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+
+.sheet-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+}
+
+.sheet-row.cycle-end {
+  border-bottom: 1px solid var(--muted);
+}
+
+.sheet-value {
+  font-size: 1.35rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.sheet-value.flag {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.sheet-note {
+  position: absolute;
+  left: 8px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.sheet-note.red {
+  color: var(--red-suit);
+}
+
+/* The round being played: highlighted, tappable to correct its start */
+.sheet-row.current {
+  background: rgba(46, 204, 113, 0.12);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+/* here the bid is the main thing in the playing team's cell */
+.sheet-row.current .sheet-note {
+  position: static;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.sheet-row.current .sheet-note.red {
+  color: var(--red-suit);
+}
+
+.klop-chip {
+  border: 1px solid var(--accent);
+  background: none;
+  color: var(--accent);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.sheet-totals {
+  border-top: 2px solid var(--text);
+  padding-top: 8px;
+  font-size: 2.2rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Klopjes buttons under each team's column, while a round is played */
+.sheet-klopjes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.sheet-klopjes.hidden {
+  display: none;
+}
+
+.klop-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+}
+
+.klop-buttons button {
+  height: 44px;
+  font-size: 0.95rem;
+  padding: 0;
+}
+
+#sheet-main {
+  margin-top: 12px;
+}
+
+#sheet-main.hidden,
+.sheet-result.hidden {
+  display: none;
+}
+
+/* Saved rounds: tap to correct */
+.sheet-row[data-index] {
+  cursor: pointer;
+}
+
+.sheet-row[data-index]:active {
+  background: var(--surface);
+}
+
+/* The round that decided the game, and the winner's total */
+.sheet-row.winning {
+  border-bottom: 2px solid var(--accent);
+}
+
+.sheet-totals span.win {
+  color: var(--accent);
+}
+
+.jb-header-toggle {
+  justify-self: end;
+  white-space: nowrap;
+  font-size: 0.9rem;
+  color: var(--accent);
+}
+
+/* The winner, in place of the main button */
+.sheet-result {
+  margin-top: 12px;
+  padding: 14px;
+  background: var(--surface);
+  border: 2px solid var(--accent);
+  border-radius: 16px;
+  text-align: center;
+}
+
+.result-title {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 800;
+}
+
+.result-score {
+  margin: 4px 0 12px;
+  color: var(--muted);
+  font-size: 1.1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.result-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+/* "Round 5 saved · Undo" — briefly after Save */
+.undo-bar {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+  padding: 6px 6px 6px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--muted);
+}
+
+.undo-bar.active {
+  display: flex;
+}
+
+.undo-bar button {
+  background: none;
+  border: none;
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+/* START ROUND panel — over the sheet, the sheet stays visible above it */
+
+.panel-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: rgba(0, 0, 0, 0.55);
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.panel-overlay.active {
+  display: flex;
+}
+
+.panel {
+  width: 100%;
+  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  border-radius: 20px 20px 0 0;
+  padding: 16px 16px max(16px, env(safe-area-inset-bottom));
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.panel-title {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.panel-q {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.seg {
+  display: flex;
+  gap: 6px;
+}
+
+.seg button {
+  flex: 1;
+  height: 52px;
+  font-size: 1.15rem;
+}
+
+.seg-trumps button {
+  font-size: 1.6rem;
+}
+
+.seg-trumps button[data-trump="sans"] {
+  font-size: 1rem;
+}
+
+.seg-trumps button.red {
+  color: var(--red-suit);
+}
+
+.bid-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.bid-grid button {
+  height: 48px;
+  font-size: 1.1rem;
+}
+
+#panel-confirm {
+  margin-top: 6px;
+}
+
+/* ENTER SCORE */
+
+.round-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 0 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 1.05rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* the bid note sits inline here, not in a sheet cell's corner */
+.round-summary .summary-note {
+  position: static;
+  font-size: 1.05rem;
+  color: var(--text);
+}
+
+.round-summary .summary-note.red {
+  color: var(--red-suit);
+}
+
+.summary-change {
+  color: var(--accent);
+  font-size: 0.9rem;
+}
+
+.round-question {
+  /* auto keeps it centred in the column on wide screens */
+  margin: 0 auto;
+  min-height: 1.4em;
+  text-align: center;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.round-question.warn {
+  color: var(--danger);
+}
+
+.ri-teams {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.ri-team {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--surface);
+  border: 2px solid var(--border);
+  border-radius: 14px;
+  padding: 8px;
+}
+
+.ri-team.playing {
+  border-color: var(--accent-dark);
+}
+
+.ri-team-head,
+.ri-klop-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+}
+
+.ri-team-name {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ri-score {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.ri-score.flag {
+  color: var(--danger);
+}
+
+/* Card points box: tap to type for that team */
+.ri-points {
+  height: 52px;
+  border-radius: 10px;
+  border: 2px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 1.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+/* The box the number pad types in (white; green marks the bidding team) */
+.ri-points.active {
+  border-color: var(--text);
+}
+
+.ri-points:disabled {
+  color: var(--muted);
+}
+
+.ri-klop-head {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.klop-undo {
+  background: none;
+  border: none;
+  color: var(--accent);
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 0.95rem;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+
+.ri-team .klop-buttons button {
+  height: 38px;
+  font-size: 0.85rem;
+}
+
+.ri-flags {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.ri-flags button {
+  height: 38px;
+  font-size: 0.95rem;
+}
+
+.ri-flags button.on {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #2a0c08;
+}
+
+.ri-flags button[data-flag="pit"].on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #06210f;
+}
+
+.numpad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.numpad button {
+  height: 50px;
+  font-size: 1.5rem;
+}
+
+.numpad.disabled button {
+  opacity: 0.35;
+}
+
+#round-save {
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+}

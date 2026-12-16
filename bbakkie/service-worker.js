@@ -1,4 +1,4 @@
-const CACHE_NAME = "bbakkie-v18";
+const CACHE_NAME = "bbakkie-v28";
 
 const ASSETS = [
   "./",
@@ -22,6 +22,12 @@ const ASSETS = [
   "js/dertigen/engine.js",
   "js/dertigen/ui.js",
   "js/dertigen/main.js",
+  "jas-boek.html",
+  "css/jas-boek.css",
+  "js/jas-boek/config.js",
+  "js/jas-boek/engine.js",
+  "js/jas-boek/ui.js",
+  "js/jas-boek/main.js",
   "manifest.webmanifest",
   "assets/icons/icon-192.png",
   "assets/icons/icon-512.png",
@@ -30,7 +36,13 @@ const ASSETS = [
 ];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)));
+  // cache: "reload" skips the browser's HTTP cache, so a new version is
+  // filled with the files on the server, never with stale copies.
+  event.waitUntil(
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll(ASSETS.map((url) => new Request(url, { cache: "reload" }))))
+  );
   self.skipWaiting();
 });
 

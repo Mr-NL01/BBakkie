@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#111318" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111318" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Jas-boek" />
+  <title>Jas-boek</title>
+  <link rel="stylesheet" href="css/core.css" />
+  <link rel="stylesheet" href="css/jas-boek.css" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="assets/icons/favicon.png" />
+</head>
+<body>
+
+  <div class="safe-area-cover safe-area-top" aria-hidden="true"></div>
+  <div class="safe-area-cover safe-area-bottom" aria-hidden="true"></div>
+
+  <!-- OVERVIEW — saved games, start screen of Jas-boek -->
+  <section id="screen-overview" class="screen">
+    <a href="index.html" class="home-link" aria-label="Back to BBakkie">
+      <svg class="home-icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M5,9 L10,3.5 Q12,1.5 14,3.5 L19,9 Z" fill="currentColor" />
+        <rect x="5" y="9" width="14" height="11" rx="3" fill="currentColor" />
+        <circle cx="12" cy="15.5" r="2.5" fill="var(--bg)" />
+        <rect x="9.5" y="15.5" width="5" height="6" fill="var(--bg)" />
+      </svg>
+    </a>
+    <div class="jb-content">
+      <h1 class="title">Jas-boek</h1>
+      <div id="overview-list" class="overview-list">
+        <p class="jb-placeholder">No games yet</p>
+      </div>
+      <button type="button" id="overview-new" class="btn btn-primary btn-large">New game</button>
+    </div>
+  </section>
+
+  <!-- NEW GAME — name, team names, optional player names (phase 5) -->
+  <section id="screen-new-game" class="screen">
+    <button type="button" class="nav-back" data-action="back" aria-label="Back">‹</button>
+    <div class="jb-content">
+      <h2 class="jb-heading">New game</h2>
+      <p class="jb-placeholder">Names and teams come here</p>
+      <button type="button" id="new-game-start" class="btn btn-primary btn-large">Start</button>
+    </div>
+  </section>
+
+  <!-- SHEET — what the table looks at during the game -->
+  <section id="screen-sheet" class="screen jb-full">
+    <header class="jb-header">
+      <button type="button" class="jb-header-btn jb-header-back" data-action="back" aria-label="Back to games">‹</button>
+      <h2 id="sheet-title" class="jb-header-title"></h2>
+      <!-- Sheet in tens (the game is played to 151) or in full points -->
+      <button type="button" id="sheet-display" class="jb-header-btn jb-header-toggle"></button>
+    </header>
+    <div class="sheet-head">
+      <span id="sheet-team-wij"></span>
+      <span id="sheet-team-zij"></span>
+    </div>
+    <!-- Rows, plus the highlighted current round (built by ui.js) -->
+    <div id="sheet-rows" class="sheet-rows"></div>
+    <div class="sheet-totals">
+      <span id="sheet-total-wij">0</span>
+      <span id="sheet-total-zij">0</span>
+    </div>
+    <!-- Klopjes: only while a round is being played -->
+    <div id="sheet-klopjes" class="sheet-klopjes">
+      <div class="klop-buttons" data-team="wij">
+        <button type="button" data-roem="20">+20</button>
+        <button type="button" data-roem="50">+50</button>
+      </div>
+      <div class="klop-buttons" data-team="zij">
+        <button type="button" data-roem="20">+20</button>
+        <button type="button" data-roem="50">+50</button>
+      </div>
+    </div>
+    <button type="button" id="sheet-main" class="btn btn-primary btn-large"></button>
+    <!-- Once a team passes 150: the winner, in place of the main button -->
+    <div id="sheet-result" class="sheet-result hidden">
+      <p id="result-title" class="result-title"></p>
+      <p id="result-score" class="result-score"></p>
+      <div class="result-buttons">
+        <button type="button" id="result-keep" class="btn btn-large">Keep playing</button>
+        <button type="button" id="result-done" class="btn btn-primary btn-large">Done</button>
+      </div>
+    </div>
+    <div id="undo-bar" class="undo-bar">
+      <span id="undo-text"></span>
+      <button type="button" id="undo-button">Undo</button>
+    </div>
+  </section>
+
+  <!-- ENTER SCORE — end of the round. Full screen, built-in number pad -->
+  <section id="screen-round" class="screen jb-full">
+    <header class="jb-header">
+      <button type="button" id="round-cancel" class="jb-header-btn">Cancel</button>
+      <h2 id="round-title" class="jb-header-title"></h2>
+      <span class="jb-header-meta"></span>
+    </header>
+
+    <!-- What was bid; tap to correct it -->
+    <button type="button" id="round-summary" class="round-summary"></button>
+
+    <p id="round-question" class="round-question"></p>
+
+    <div class="ri-teams">
+      <div class="ri-team" data-team="wij">
+        <div class="ri-team-head">
+          <span class="ri-team-name"></span>
+          <span class="ri-score"></span>
+        </div>
+        <button type="button" class="ri-points" data-team="wij"></button>
+        <div class="ri-klop-head">
+          <span>Klopjes</span>
+          <button type="button" class="klop-undo" data-roem-undo></button>
+        </div>
+        <div class="klop-buttons">
+          <button type="button" data-roem="20">+20</button>
+          <button type="button" data-roem="50">+50</button>
+        </div>
+        <div class="ri-flags">
+          <button type="button" data-flag="nat">Nat</button>
+          <button type="button" data-flag="pit">Pit</button>
+        </div>
+      </div>
+      <div class="ri-team" data-team="zij">
+        <div class="ri-team-head">
+          <span class="ri-team-name"></span>
+          <span class="ri-score"></span>
+        </div>
+        <button type="button" class="ri-points" data-team="zij"></button>
+        <div class="ri-klop-head">
+          <span>Klopjes</span>
+          <button type="button" class="klop-undo" data-roem-undo></button>
+        </div>
+        <div class="klop-buttons">
+          <button type="button" data-roem="20">+20</button>
+          <button type="button" data-roem="50">+50</button>
+        </div>
+        <div class="ri-flags">
+          <button type="button" data-flag="nat">Nat</button>
+          <button type="button" data-flag="pit">Pit</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="ri-pad" class="numpad">
+      <button type="button" data-digit="1">1</button>
+      <button type="button" data-digit="2">2</button>
+      <button type="button" data-digit="3">3</button>
+      <button type="button" data-digit="4">4</button>
+      <button type="button" data-digit="5">5</button>
+      <button type="button" data-digit="6">6</button>
+      <button type="button" data-digit="7">7</button>
+      <button type="button" data-digit="8">8</button>
+      <button type="button" data-digit="9">9</button>
+      <span></span>
+      <button type="button" data-digit="0">0</button>
+      <button type="button" data-backspace aria-label="Delete">&#9003;</button>
+    </div>
+
+    <button type="button" id="round-save" class="btn btn-primary btn-large" disabled>Save</button>
+  </section>
+
+  <!-- START ROUND — panel over the sheet (or the score screen, to correct).
+       No number pad: who plays, trumps and bid are all big buttons. -->
+  <div id="start-panel" class="panel-overlay">
+    <div class="panel">
+      <div class="panel-head">
+        <h3 id="panel-title" class="panel-title"></h3>
+        <button type="button" id="panel-cancel" class="jb-header-btn">Cancel</button>
+      </div>
+      <p class="panel-q">Who plays?</p>
+      <div id="panel-playing" class="seg">
+        <button type="button" data-team="wij"></button>
+        <button type="button" data-team="zij"></button>
+      </div>
+      <p class="panel-q">Trumps</p>
+      <div id="panel-trumps" class="seg seg-trumps">
+        <button type="button" data-trump="clubs">&#9827;&#xFE0E;</button>
+        <button type="button" data-trump="hearts" class="red">&#9829;&#xFE0E;</button>
+        <button type="button" data-trump="spades">&#9824;&#xFE0E;</button>
+        <button type="button" data-trump="diamonds" class="red">&#9830;&#xFE0E;</button>
+        <button type="button" data-trump="sans">Sans</button>
+      </div>
+      <p class="panel-q">Bid</p>
+      <!-- 70..160 in a 2x5 grid, built by ui.js from config -->
+      <div id="panel-bids" class="bid-grid"></div>
+      <button type="button" id="panel-confirm" class="btn btn-primary btn-large" disabled></button>
+    </div>
+  </div>
+
+  <script type="module" src="js/jas-boek/main.js"></script>
+</body>
+</html>
