@@ -72,12 +72,6 @@
   left: 25px;
 }
 
-.credit {
-  color: var(--muted);
-  font-size: 0.85rem;
-  margin-top: 8px;
-}
-
 /* SETTINGS */
 
 .settings-content {

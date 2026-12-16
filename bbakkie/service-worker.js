@@ -1,4 +1,4 @@
-const CACHE_NAME = "bbakkie-v32";
+const CACHE_NAME = "bbakkie-v33";
 
 const ASSETS = [
   "./",
