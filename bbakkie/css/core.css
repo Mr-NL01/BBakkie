@@ -268,3 +268,191 @@ body {
   text-align: center;
   margin: 0;
 }
+
+/* PRESS FEEDBACK — the Jas-boek button feel for every BBakkie page: a
+   slight squeeze while a finger is on a button and a springy release.
+   The same transition fades colour changes (segments, toggles, armed
+   names). iOS only shows :active when the page has a touchstart listener
+   (each page adds an empty one). Off under "Reduce Motion". */
+
+.btn,
+.stepper-btn,
+.segment,
+.toggle,
+.game-tile,
+.home-link,
+.btn-throw,
+.btn-gooien,
+.btn-round,
+.offline-player,
+.stop-btn,
+.back-btn {
+  transition:
+    transform 0.22s cubic-bezier(0.3, 1.6, 0.5, 1),
+    background-color 0.25s ease,
+    color 0.25s ease,
+    border-color 0.25s ease,
+    opacity 0.25s ease;
+}
+
+.stepper-btn:active:not(:disabled),
+.segment:active,
+.toggle:active,
+.home-link:active,
+.stop-btn:active,
+.back-btn:active {
+  transform: scale(0.93);
+  transition-duration: 0.06s;
+}
+
+.btn:active:not(:disabled),
+.game-tile:active,
+.btn-throw:active:not(:disabled),
+.btn-gooien:active:not(:disabled),
+.btn-round:active,
+.offline-player:active {
+  transform: scale(0.97);
+  transition-duration: 0.06s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn, .stepper-btn, .segment, .toggle, .game-tile, .home-link,
+  .btn-throw, .btn-gooien, .btn-round, .offline-player, .stop-btn, .back-btn {
+    transition: none;
+  }
+  .btn:active, .stepper-btn:active, .segment:active, .toggle:active,
+  .game-tile:active, .home-link:active, .btn-throw:active, .btn-gooien:active,
+  .btn-round:active, .offline-player:active, .stop-btn:active, .back-btn:active {
+    transform: none;
+  }
+}
+
+/* ===================== MOTION (shared) =====================
+   Used by Inner Clock, Mexen and Dertigen via js/shared/motion.js.
+   Jas-boek has its own copy in jas-boek.css. Selectors that override a
+   game's own stylesheet carry an extra "body" so they win over it (the
+   game sheets load after this file). */
+
+/* Screens slide (motion.js createScreens) */
+.screen.leaving {
+  display: flex;
+}
+
+.screen.moving {
+  z-index: 5;
+  background: var(--bg);
+  box-shadow: 0 0 24px rgba(0, 0, 0, 0.35);
+}
+
+/* Pop-ups: scrim fades in with a light blur, the box zooms in. Kept on
+   screen while hiding (visibility waits for the fade) so they fade out. */
+body .modal-overlay {
+  display: flex;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+  transition:
+    opacity 0.22s ease,
+    visibility 0s linear 0.3s;
+}
+
+body .modal-overlay.active {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+  transition:
+    opacity 0.22s ease,
+    visibility 0s;
+}
+
+body .modal-box {
+  transform: scale(0.94);
+  transition: transform 0.18s ease;
+}
+
+body .modal-overlay.active .modal-box {
+  transform: none;
+  transition: transform 0.34s cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+
+/* Toggles: the knob springs across */
+.setting-block .toggle .toggle-thumb {
+  transition: left 0.32s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+/* Numbers bump when they change (motion.js setNumber) */
+@keyframes bb-bump {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+
+.bb-bump {
+  animation: bb-bump 0.22s ease-out;
+}
+
+/* One bounce, for things that pop in */
+@keyframes bb-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.22); }
+  100% { transform: scale(1); }
+}
+
+.bb-pop {
+  animation: bb-pop 0.34s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+@keyframes bb-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(2px); }
+}
+
+/* Results tables: rows appear one after another (motion.js staggerRow).
+   Animated per cell, which every browser moves reliably inside a table. */
+@keyframes bb-row-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+.bb-row-in > td {
+  animation: bb-row-in 0.38s cubic-bezier(0.2, 0.9, 0.3, 1) var(--d, 0ms) backwards;
+}
+
+/* Landing page: the app tiles slide in one after another */
+@keyframes bb-tile-in {
+  from { opacity: 0; transform: translateX(28px); }
+  to { opacity: 1; transform: none; }
+}
+
+.game-list .game-tile {
+  animation: bb-tile-in 0.42s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+
+.game-list .game-tile:nth-child(2) { animation-delay: 0.06s; }
+.game-list .game-tile:nth-child(3) { animation-delay: 0.12s; }
+.game-list .game-tile:nth-child(4) { animation-delay: 0.18s; }
+.game-list .game-tile:nth-child(5) { animation-delay: 0.24s; }
+
+@media (prefers-reduced-motion: reduce) {
+  body .modal-overlay,
+  body .modal-overlay.active,
+  body .modal-box,
+  body .modal-overlay.active .modal-box,
+  .setting-block .toggle .toggle-thumb {
+    transition: none;
+  }
+  body .modal-box {
+    transform: none;
+  }
+  .bb-bump,
+  .bb-pop,
+  .bb-row-in > td,
+  .game-list .game-tile {
+    animation: none;
+  }
+}

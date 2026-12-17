@@ -4,6 +4,10 @@ import * as ui from "./ui.js";
 
 const engine = createEngine();
 
+// iOS Safari only shows :active (the press feedback) when a touch listener
+// exists.
+document.addEventListener("touchstart", () => {}, { passive: true });
+
 // All timer-driven engine calls (the "short beat" auto-advances) live here,
 // not in ui.js — ui.js only renders DOM, engine.js has no timers/DOM. Each
 // uses a token to invalidate a still-pending timer if a newer one is

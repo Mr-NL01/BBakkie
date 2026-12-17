@@ -1,4 +1,5 @@
 import { MODES, DISPLAY } from "./config.js";
+import { createScreens, setNumber, replay, staggerRow, reduceMotion } from "../shared/motion.js";
 
 const RANGE_MODES = ["short", "medium"];
 
@@ -10,6 +11,8 @@ let els = null;
 let previousScreen = null;
 let introAnimationToken = 0;
 let wakeLock = null;
+let showScreenNamed = null; // set in init()
+let previousSub = null; // READY / RUNNING / RESULT, for the red wipe
 
 // Screen Wake Lock is best-effort: unsupported browsers, desktop, or a
 // denied request must never break the game, so every path is swallowed.
@@ -84,6 +87,7 @@ export function init() {
       backButton: document.getElementById("end-back"),
     },
   };
+  showScreenNamed = createScreens(els.screens);
   return els;
 }
 
@@ -97,17 +101,16 @@ function formatNumber(valueMs, decimals) {
   return DISPLAY.decimalSeparator === "," ? fixed.replace(".", ",") : fixed;
 }
 
+// Forward slides in from the right; back to HOME slides out to the right.
 function showScreen(name) {
-  Object.entries(els.screens).forEach(([key, el]) => {
-    el.classList.toggle("active", key === name);
-  });
+  showScreenNamed(name, name === "HOME" ? "out" : "in");
 }
 
 function renderHome(state) {
   els.home.modeButtons.forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.mode === state.settings.mode);
   });
-  els.home.playerCount.textContent = String(state.settings.players);
+  setNumber(els.home.playerCount, state.settings.players, previousScreen === "HOME");
   els.home.showTimeToggle.classList.toggle("on", state.settings.showTimeAfterRound);
   els.home.showTimeToggle.setAttribute("aria-checked", String(state.settings.showTimeAfterRound));
 }
@@ -151,6 +154,9 @@ function runIntroAnimation(targetMs, decimals) {
       } else {
         els.intro.number.textContent = formatNumber(targetMs, decimals);
         els.intro.continueButton.disabled = false;
+        // The number lands with a bump; Continue fades green and pops.
+        replay(els.intro.number, "bb-bump");
+        replay(els.intro.continueButton, "bb-pop");
       }
     }
     requestAnimationFrame(tick);
@@ -164,7 +170,42 @@ function renderIntro(state) {
   }
 }
 
+// Start: the red Stop screen spreads out from the Start button instead of
+// switching at once. The ready view stays underneath while it grows. Only
+// visual — the engine started the clock the moment Start was pressed.
+let wipe = null;
+
+function redWipe() {
+  if (wipe) wipe.cancel();
+  const running = els.game.running;
+  const ready = els.game.ready;
+  if (!running.animate || reduceMotion()) return;
+  const box = running.getBoundingClientRect();
+  const btn = els.game.startButton.getBoundingClientRect();
+  const x = btn.left + btn.width / 2 - box.left;
+  const y = btn.top + btn.height / 2 - box.top;
+  const r0 = btn.width / 2;
+  const r1 = Math.hypot(Math.max(x, box.width - x), Math.max(y, box.height - y));
+  ready.classList.add("leaving");
+  const anim = running.animate(
+    [{ clipPath: `circle(${r0}px at ${x}px ${y}px)` }, { clipPath: `circle(${r1}px at ${x}px ${y}px)` }],
+    { duration: 260, easing: "cubic-bezier(0.3, 0.6, 0.3, 1)" }
+  );
+  const done = () => {
+    ready.classList.remove("leaving");
+    if (wipe === anim) wipe = null;
+  };
+  anim.onfinish = done;
+  anim.oncancel = done;
+  wipe = anim;
+}
+
 function renderGame(state) {
+  // (the wipe is measured before READY is hidden, so do it first)
+  if (state.screen === "RUNNING" && previousSub === "READY") redWipe();
+  else if (state.screen !== "RUNNING" && wipe) wipe.cancel();
+  previousSub = state.screen;
+
   els.game.ready.classList.toggle("active", state.screen === "READY");
   els.game.running.classList.toggle("active", state.screen === "RUNNING");
   els.game.result.classList.toggle("active", state.screen === "RESULT");
@@ -182,13 +223,22 @@ function renderGame(state) {
   }
 }
 
+// "+0,12" = stopped too late, "−0,12" = too early, "0,00" = spot on.
+function signedDiff(deltaMs, decimals) {
+  const text = formatNumber(Math.abs(deltaMs), decimals);
+  if (Number(text.replace(",", ".")) === 0) return text;
+  return (deltaMs > 0 ? "+" : "\u2212") + text;
+}
+
 function renderEnd(state) {
   const decimals = DISPLAY.endScreenDecimals;
   els.end.targetValue.textContent = formatNumber(state.target, decimals);
   els.end.tableBody.innerHTML = "";
 
-  state.leaderboard.forEach((row) => {
+  const fresh = previousScreen !== "END";
+  state.leaderboard.forEach((row, i) => {
     const tr = document.createElement("tr");
+    staggerRow(tr, i, fresh);
     if (row.highlight === "best") tr.classList.add("row-best");
     if (row.highlight === "worst") tr.classList.add("row-worst");
 
@@ -199,7 +249,7 @@ function renderEnd(state) {
     timeCell.textContent = formatNumber(row.achieved, decimals);
 
     const diffCell = document.createElement("td");
-    diffCell.textContent = formatNumber(row.diff, decimals);
+    diffCell.textContent = signedDiff(row.achieved - state.target, decimals);
 
     tr.append(playerCell, timeCell, diffCell);
     els.end.tableBody.appendChild(tr);

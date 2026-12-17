@@ -4,6 +4,10 @@ import * as ui from "./ui.js";
 
 const engine = createEngine();
 
+// iOS Safari only shows :active (the press feedback) when a touch listener
+// exists.
+document.addEventListener("touchstart", () => {}, { passive: true });
+
 // All timer-driven engine calls live here, not in ui.js — ui.js only
 // renders DOM, engine.js has no timers/DOM. Each timer uses a token to
 // invalidate a still-pending run if a newer one is scheduled first, and
@@ -120,7 +124,10 @@ function wireEvents(els) {
   // DRINK
   els.drink.minus.addEventListener("pointerdown", () => engine.adjustDrinkCounter(-1));
   els.drink.plus.addEventListener("pointerdown", () => engine.adjustDrinkCounter(1));
-  els.drink.beer.addEventListener("pointerdown", () => engine.beerCounter());
+  els.drink.beer.addEventListener("pointerdown", () => {
+    ui.cheers();
+    engine.beerCounter();
+  });
   els.drink.confirmButton.addEventListener("pointerdown", () => engine.confirmDrink());
 
   // OFFLINE — dice are thrown for real; the app only books the sips.
@@ -163,7 +170,9 @@ function wireEvents(els) {
   // Back — undo the last screen change. Ignored mid-animation.
   els.backButton.addEventListener("pointerdown", () => {
     if (ui.isAnimating()) return;
+    ui.markBack(true);
     engine.goBack();
+    ui.markBack(false);
   });
 
   // Stop menu

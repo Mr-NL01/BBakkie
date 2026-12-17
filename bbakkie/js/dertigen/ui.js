@@ -1,4 +1,5 @@
 import { PLAYER_COUNT, NAME_MAX_LENGTH, DICE_PER_TURN, TIMING } from "./config.js";
+import { createScreens, setNumber, replay, countTo, staggerRow, reduceMotion } from "../shared/motion.js";
 
 // All DOM reads/writes live here. No game rules — only rendering a given
 // engine state snapshot and exposing element references for main.js to
@@ -9,6 +10,9 @@ import { PLAYER_COUNT, NAME_MAX_LENGTH, DICE_PER_TURN, TIMING } from "./config.j
 let els = null;
 let previousScreen = null;
 let wakeLock = null;
+let showScreenNamed = null; // set in init()
+let goingBack = false; // the ⬅️ button: the screen slides away to the right
+let boardSips = new Map(); // name -> sips the scoreboard last showed
 
 // Animation bookkeeping (mirrors Mexen's animatedTurnSeq/rollSeq idea).
 let renderedTurnSeq = null;
@@ -108,6 +112,7 @@ export function init() {
       confirmNo: document.getElementById("stop-confirm-no"),
     },
   };
+  showScreenNamed = createScreens(els.screens);
   return els;
 }
 
@@ -119,6 +124,17 @@ export function getElements() {
 // leaving mid-animation would let the stale chain paint over the new screen.
 export function isAnimating() {
   return animationsInFlight > 0;
+}
+
+// main.js wraps the ⬅️ button's engine call in this, so that screen change
+// slides out to the right instead of in.
+export function markBack(on) {
+  goingBack = on;
+}
+
+// The 🍺 button does a little "cheers" wiggle when tapped.
+export function cheers() {
+  replay(els.drink.beer, "cheers");
 }
 
 // ---- pip dice ----
@@ -330,14 +346,13 @@ async function updateWakeLock(screen) {
 
 // ---- per-screen renderers ----
 
+// Forward slides in from the right; ⬅️ and back to HOME slide out.
 function showScreen(name) {
-  Object.entries(els.screens).forEach(([key, el]) => {
-    el.classList.toggle("active", key === name);
-  });
+  showScreenNamed(name, name === "HOME" || goingBack ? "out" : "in");
 }
 
 function renderHome(state) {
-  els.home.playerCount.textContent = String(state.playerCount);
+  setNumber(els.home.playerCount, state.playerCount, previousScreen === "HOME");
   els.home.playerMinus.disabled = state.playerCount <= PLAYER_COUNT.min;
   els.home.playerPlus.disabled = state.playerCount >= PLAYER_COUNT.max;
 
@@ -377,7 +392,7 @@ function renderDrink(state) {
   const p = state.players[state.currentIndex];
   els.drink.player.textContent = p.name;
   els.drink.sips.textContent = `${p.sips} Sips`;
-  els.drink.count.textContent = String(state.drinkCounter);
+  setNumber(els.drink.count, state.drinkCounter, previousScreen === "DRINK");
   els.drink.minus.disabled = state.drinkCounter <= 0;
   els.drink.plus.disabled = state.drinkCounter >= p.sips;
 }
@@ -391,7 +406,7 @@ function renderOffline(state) {
   els.offline.players.forEach((btn) => {
     btn.classList.toggle("armed", btn.dataset.target === state.offlineTarget);
   });
-  els.offline.count.textContent = String(state.offlineCounter);
+  setNumber(els.offline.count, state.offlineCounter, previousScreen === "OFFLINE");
   els.offline.counter.querySelectorAll("[data-delta]").forEach((btn) => {
     // Only the decrements can run out of room; Continue at 0 is always legal.
     btn.disabled = Number(btn.dataset.delta) < 0 && state.offlineCounter === 0;
@@ -400,16 +415,29 @@ function renderOffline(state) {
 
 function renderScoreboard(state) {
 
+  // Freshly opened: rows come in one by one, then the sips count from
+  // what the scoreboard showed last time to the new totals, and the rows
+  // that changed light up. Repaints (stop menu etc.) just show the numbers.
+  const fresh = previousScreen !== "SCOREBOARD";
   els.board.tableBody.innerHTML = "";
-  state.players.forEach((p) => {
+  state.players.forEach((p, i) => {
     const tr = document.createElement("tr");
     const nameCell = document.createElement("td");
     nameCell.textContent = p.name;
     const sipsCell = document.createElement("td");
+    const before = boardSips.has(p.name) ? boardSips.get(p.name) : 0;
     sipsCell.textContent = String(p.sips);
+    if (fresh && before !== p.sips && !reduceMotion()) {
+      staggerRow(tr, i);
+      tr.classList.add("row-changed");
+      countTo(sipsCell, before, p.sips, i * 70 + 300);
+    } else {
+      staggerRow(tr, i, fresh);
+    }
     tr.append(nameCell, sipsCell);
     els.board.tableBody.appendChild(tr);
   });
+  boardSips = new Map(state.players.map((p) => [p.name, p.sips]));
 }
 
 function sumDice(values) {
@@ -503,6 +531,16 @@ function renderDiceTurn(state, settle) {
   settle();
 }
 
+// "+N" floats up from the points line and fades out when points land.
+function floatPoints(n) {
+  if (!n || reduceMotion()) return;
+  const tag = document.createElement("span");
+  tag.className = "points-float";
+  tag.textContent = `+${n}`;
+  els.hunt.points.appendChild(tag);
+  tag.addEventListener("animationend", () => tag.remove());
+}
+
 function renderHunt(state, settle) {
   const h = state.hunt;
   if (!h) {
@@ -550,6 +588,7 @@ function renderHunt(state, settle) {
           matched.forEach((el) => el.remove());
           huntDiceEls = huntDiceEls.filter((el) => !matched.includes(el));
           els.hunt.points.textContent = `+${h.pointsToPrev} to ${prevName}`;
+          floatPoints(r.matchedCount * r.wanted);
           if (!r.escalated) {
             els.hunt.throwButton.classList.remove("invisible");
             settle();
@@ -616,6 +655,7 @@ export function render(state, onSettled = () => {}) {
   updateWakeLock(state.screen);
 
   if (state.screen === "HOME") renderHome(state);
+  if (state.screen === "HOME" || state.screen === "NAMES") boardSips.clear(); // new game
   if (state.screen === "NAMES" && previousScreen !== "NAMES") renderNames(state);
   if (state.screen === "DRINK") renderDrink(state);
   if (state.screen === "OFFLINE") renderOffline(state);

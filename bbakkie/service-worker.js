@@ -1,9 +1,10 @@
-const CACHE_NAME = "bbakkie-v34";
+const CACHE_NAME = "bbakkie-v36";
 
 const ASSETS = [
   "./",
   "index.html",
   "css/core.css",
+  "js/shared/motion.js",
   "inner-clock.html",
   "css/inner-clock.css",
   "js/inner-clock/config.js",

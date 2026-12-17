@@ -47,6 +47,8 @@
   </section>
 
   <script>
+    // iOS only shows :active (press feedback on the tiles) with a touch listener.
+    document.addEventListener("touchstart", () => {}, { passive: true });
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         navigator.serviceWorker.register("service-worker.js").catch(() => {});

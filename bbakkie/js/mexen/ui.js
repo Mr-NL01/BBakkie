@@ -1,5 +1,6 @@
 import { PLAYER_COUNT, NAME_MAX_LENGTH, LABELS, TIMING } from "./config.js";
 import { displayName } from "./engine.js";
+import { createScreens, setNumber, replay, staggerRow } from "../shared/motion.js";
 
 // All DOM reads/writes live here. No game rules — only rendering a given
 // engine state snapshot and exposing element references for main.js to
@@ -8,6 +9,7 @@ import { displayName } from "./engine.js";
 let els = null;
 let previousScreen = null;
 let wakeLock = null;
+let showScreenNamed = null; // set in init()
 
 export function init() {
   els = {
@@ -67,6 +69,9 @@ export function init() {
       noButton: document.getElementById("quit-no"),
     },
   };
+  els.throwOff.topHalf = document.querySelector(".throwoff-top");
+  els.throwOff.bottomHalf = document.querySelector(".throwoff-bottom");
+  showScreenNamed = createScreens(els.screens);
   return els;
 }
 
@@ -96,14 +101,13 @@ async function updateWakeLock(screen) {
   }
 }
 
+// Forward slides in from the right; quitting to HOME slides out to the right.
 function showScreen(name) {
-  Object.entries(els.screens).forEach(([key, el]) => {
-    el.classList.toggle("active", key === name);
-  });
+  showScreenNamed(name, name === "HOME" ? "out" : "in");
 }
 
 function renderHome(state) {
-  els.home.playerCount.textContent = String(state.playerCount);
+  setNumber(els.home.playerCount, state.playerCount, previousScreen === "HOME");
   els.home.playerMinus.disabled = state.playerCount <= PLAYER_COUNT.min;
   els.home.playerPlus.disabled = state.playerCount >= PLAYER_COUNT.max;
 
@@ -285,6 +289,8 @@ function renderNormalTurn(state, onSettled) {
   const isHeldIndex = (i) => Boolean(turn.hold && turn.hold.dieIndex === i);
   const alreadyRidderGoingIn = ridderBeforeRoll === state.currentPlayerIndex;
 
+  let freshRoll = false; // true when this render tumbled new dice
+
   const revealSettled = () => {
     // Ridder is decided by the engine the instant a throw resolves, but for
     // a player who wasn't already Ridder, the ⚔️ must not appear until the
@@ -292,9 +298,18 @@ function renderNormalTurn(state, onSettled) {
     // Ridder spoils its own result while still tumbling.
     els.game.playerLabel.textContent = nameWithRidder(state, state.currentPlayerIndex);
     for (let i = 0; i < 2; i++) {
+      const wasHeld = dieEls[i].classList.contains("held");
       renderDie(dieEls[i], turn.dice ? turn.dice[i] : null, isHeldIndex(i));
+      // A die that just became held: its green ring pulses once.
+      if (freshRoll && !wasHeld && isHeldIndex(i)) replay(dieEls[i], "hold-pulse");
     }
-    els.game.scoreLabel.textContent = scoreDisplayText(turn);
+    // The score pops in once the dice have landed; a Mex gets a bigger
+    // bounce and a glow.
+    const scoreText = scoreDisplayText(turn);
+    const isMex = Boolean(turn.lastScore && turn.lastScore.isMex && !turn.isJokerPending);
+    els.game.scoreLabel.textContent = scoreText;
+    els.game.scoreLabel.classList.toggle("mex", isMex);
+    if (freshRoll && scoreText) replay(els.game.scoreLabel, isMex ? "mex-pop" : "bb-pop");
     els.game.throwButton.classList.toggle("invisible", !(!state.popup && !turn.isDone));
     ridderBeforeRoll = state.ridder; // this roll's outcome is the baseline for the next one
     onSettled();
@@ -306,6 +321,7 @@ function renderNormalTurn(state, onSettled) {
     return;
   }
   animatedRollSeq = turn.rollSeq;
+  freshRoll = true;
 
   // Already Ridder going into this roll: keep the title showing, even while
   // the dice tumble — nothing new is being revealed. Otherwise: plain name
@@ -397,8 +413,22 @@ function renderThrowoff(state, onSettled) {
 
   const [top, bottom] = t.candidates;
   let pending = 0;
+  // Once the deciding dice have landed: the winning half glows green, the
+  // losing half dims.
+  const halves = [
+    [els.throwOff.topHalf, top],
+    [els.throwOff.bottomHalf, bottom],
+  ];
+  halves.forEach(([half]) => half.classList.remove("won", "lost"));
   const maybeSettled = () => {
-    if (pending === 0) onSettled();
+    if (pending !== 0) return;
+    if (t.resolved) {
+      halves.forEach(([half, playerIndex]) => {
+        half.classList.toggle("won", playerIndex !== t.loserIndex);
+        half.classList.toggle("lost", playerIndex === t.loserIndex);
+      });
+    }
+    onSettled();
   };
 
   const renderHalf = (playerIndex, nameEl, dieEl, buttonEl) => {
@@ -438,9 +468,11 @@ function renderEnd(state) {
       ? originalCandidates.find((p) => p !== round.loserIndex)
       : null;
 
+  const fresh = previousScreen !== "END";
   els.end.tableBody.innerHTML = "";
-  round.results.forEach(({ playerIndex, score }) => {
+  round.results.forEach(({ playerIndex, score }, i) => {
     const tr = document.createElement("tr");
+    staggerRow(tr, i, fresh);
     if (playerIndex === round.loserIndex) tr.classList.add("row-loser");
 
     const nameCell = document.createElement("td");
@@ -459,6 +491,11 @@ function renderEnd(state) {
   if (round.mexCount > 0) {
     els.end.mexCount.textContent = `${round.mexCount} Mex!!`;
     els.end.mexCount.classList.remove("hidden");
+    if (fresh) {
+      // bounces in after the rows
+      els.end.mexCount.style.setProperty("--d", `${round.results.length * 70 + 150}ms`);
+      replay(els.end.mexCount, "mex-bounce");
+    }
   } else {
     els.end.mexCount.textContent = "";
     els.end.mexCount.classList.add("hidden");

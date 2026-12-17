@@ -245,3 +245,9 @@
 .row-worst {
   background: rgba(231, 76, 60, 0.18);
 }
+
+/* MOTION — the ready view stays visible while the red Stop screen spreads
+   out over it (ui.js redWipe). */
+.game-sub.leaving {
+  display: flex;
+}

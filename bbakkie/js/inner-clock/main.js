@@ -3,6 +3,10 @@ import * as ui from "./ui.js";
 
 const engine = createEngine();
 
+// iOS Safari only shows :active (the press feedback) when a touch listener
+// exists.
+document.addEventListener("touchstart", () => {}, { passive: true });
+
 document.addEventListener("DOMContentLoaded", () => {
   const els = ui.init();
   engine.subscribe(ui.render);
