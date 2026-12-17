@@ -121,6 +121,14 @@ Game:
 
 ## Look
 
+Motion (subtle, off with iOS Reduce Motion): button press squeeze, dark/light
+crossfade, panels slide up and pop-ups zoom in over a blurred scrim, high
+bids fade when Sans is picked, totals count up, klopje chips bounce, a
+corrected round lights up, winner box springs up (trophy bounce, total
+pulse), score screen slides up from the sheet and back down, score numbers
+bump and "nat" shakes, Save pops when usable, games slide in and out from
+the right.
+
 Dark BBakkie style by default (core.css variables). Light mode toggle: white
 background, black numbers, for daylight/terrace use. Large numbers, high
 contrast, big tap targets.

@@ -51,6 +51,10 @@ async function keepAwake() {
 }
 
 document.addEventListener("visibilitychange", keepAwake);
+
+// iOS Safari only shows :active (the press feedback) when a touch listener
+// exists.
+document.addEventListener("touchstart", () => {}, { passive: true });
 document.addEventListener("pointerdown", keepAwake, { capture: true, passive: true });
 
 document.addEventListener("DOMContentLoaded", () => {

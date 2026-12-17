@@ -899,3 +899,229 @@ html.light .confirm-overlay {
   font-variant-numeric: tabular-nums;
   white-space: pre;
 }
+
+/* ===================== MOTION =====================
+   Short, subtle transitions. Later in the file on purpose: these override
+   the plain show/hide rules above. All of it is switched off by iOS
+   "Reduce Motion" (bottom of this section). */
+
+/* Screens slide (ui.js showScreen): a screen keeps its background so the
+   one underneath never shows through, "leaving" keeps the old screen
+   visible during the slide, "moving" puts the sliding one on top. */
+.screen.jb-full {
+  background: var(--bg);
+}
+
+.screen.leaving {
+  display: flex;
+}
+
+.screen.moving {
+  z-index: 5;
+  box-shadow: 0 0 24px rgba(0, 0, 0, 0.35);
+}
+
+/* 1. Press feedback: a slight squeeze while pressed, a springy release.
+   The same transition list also fades colours (Save turning green, bids
+   greying out in Sans). */
+.btn,
+.seg button,
+.bid-grid button,
+.klop-buttons button,
+.ri-flags button,
+.numpad button,
+.klop-chip,
+.klop-undo,
+.round-summary,
+.ri-points,
+.game-open,
+.game-delete,
+.jb-header-btn {
+  transition:
+    transform 0.22s cubic-bezier(0.3, 1.6, 0.5, 1),
+    background-color 0.25s ease,
+    color 0.25s ease,
+    border-color 0.25s ease,
+    opacity 0.25s ease;
+}
+
+.seg button:active:not(:disabled),
+.bid-grid button:active:not(:disabled),
+.klop-buttons button:active:not(:disabled),
+.ri-flags button:active:not(:disabled),
+.numpad button:active:not(:disabled),
+.klop-chip:active,
+.klop-undo:active,
+.game-delete:active,
+.jb-header-btn:active {
+  transform: scale(0.93);
+  transition-duration: 0.06s;
+}
+
+.btn:active:not(:disabled),
+.round-summary:active,
+.ri-points:active:not(:disabled),
+.game-open:active {
+  transform: scale(0.97);
+  transition-duration: 0.06s;
+}
+
+/* 2. Dark <-> light: colours crossfade (ui.js adds the class for 0.45 s) */
+html.theme-fade,
+html.theme-fade *,
+html.theme-fade *::before {
+  transition:
+    background-color 0.35s ease,
+    color 0.35s ease,
+    border-color 0.35s ease,
+    fill 0.35s ease !important;
+}
+
+/* 3 + 4 + 5. Panels and pop-ups: scrim fades in with a light blur; panels
+   slide up on a soft spring, pop-ups zoom in. Kept on screen while hiding
+   (visibility waits for the fade) so they can animate out too. */
+.panel-overlay,
+.confirm-overlay {
+  display: flex;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+  transition:
+    opacity 0.22s ease,
+    visibility 0s linear 0.3s;
+}
+
+.panel-overlay.active,
+.confirm-overlay.active {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+  transition:
+    opacity 0.22s ease,
+    visibility 0s;
+}
+
+/* extra room below, so the spring's overshoot never shows a gap */
+.panel {
+  margin-bottom: -24px;
+  padding-bottom: calc(max(16px, env(safe-area-inset-bottom)) + 24px);
+  transform: translateY(100%);
+  transition: transform 0.24s cubic-bezier(0.4, 0, 1, 1);
+}
+
+.panel-overlay.active .panel {
+  transform: none;
+  transition: transform 0.42s cubic-bezier(0.2, 1.15, 0.35, 1);
+}
+
+.confirm-box {
+  transform: scale(0.94);
+  transition: transform 0.18s ease;
+}
+
+.confirm-overlay.active .confirm-box {
+  transform: none;
+  transition: transform 0.34s cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+
+/* 10. A klopje chip bounces once when it grows */
+@keyframes jb-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.22); }
+  100% { transform: scale(1); }
+}
+
+.klop-chip.pop {
+  animation: jb-pop 0.34s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+/* 11. A corrected round lights up after the score screen slid away */
+@keyframes jb-flash {
+  0%, 30% { background-color: rgba(46, 204, 113, 0.4); }
+  100% { background-color: transparent; }
+}
+
+.sheet-row.flash {
+  animation: jb-flash 1.4s ease-out 0.25s backwards;
+  border-radius: 6px;
+}
+
+/* 12. The winner: box springs up, the trophy bounces, the total pulses */
+@keyframes jb-rise {
+  from { transform: translateY(40px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+@keyframes jb-bounce {
+  0%, 100% { transform: translateY(0); }
+  30% { transform: translateY(-10px) scale(1.12); }
+  55% { transform: translateY(0); }
+  75% { transform: translateY(-4px); }
+}
+
+@keyframes jb-pulse {
+  0%, 100% { transform: scale(1); }
+  45% { transform: scale(1.14); }
+}
+
+.sheet-result {
+  animation: jb-rise 0.5s cubic-bezier(0.2, 1.2, 0.4, 1);
+}
+
+.trophy {
+  display: inline-block;
+  animation: jb-bounce 0.9s ease 0.35s;
+}
+
+.sheet-totals span.win {
+  display: inline-block;
+  justify-self: center;
+  animation: jb-pulse 0.6s ease 0.2s;
+}
+
+/* 14. Score screen: numbers bump when they change, "nat" shakes */
+@keyframes jb-bump {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.07); }
+  100% { transform: scale(1); }
+}
+
+@keyframes jb-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(2px); }
+}
+
+.ri-points.bump,
+.ri-score.bump {
+  animation: jb-bump 0.18s ease-out;
+}
+
+.ri-score {
+  display: inline-block;
+}
+
+.ri-score.shake {
+  animation: jb-shake 0.4s ease-out;
+}
+
+/* 15. Save pops once when it becomes usable */
+#round-save.pop {
+  animation: jb-pop 0.32s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+/* iOS "Reduce Motion": everything instant */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0s !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0s !important;
+  }
+}

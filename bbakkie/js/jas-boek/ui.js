@@ -146,11 +146,99 @@ export function init() {
   return els;
 }
 
+// ---- motion ----
+// Short and subtle; everything is skipped with iOS "Reduce Motion" (the CSS
+// does the same for its transitions and animations).
+
+function reduceMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+const EASE_IN = "cubic-bezier(0.2, 0.9, 0.3, 1)"; // fast start, soft landing
+const EASE_OUT = "cubic-bezier(0.4, 0, 0.7, 1)";
+
+// Screen changes that slide. "in": the new screen slides over the old one;
+// "out": the old screen slides away and uncovers the new one.
+const SLIDES = {
+  "SHEET>ROUND_INPUT": { mode: "in", transform: "translateY(100%)" }, // score screen up
+  "ROUND_INPUT>SHEET": { mode: "out", transform: "translateY(100%)" }, // and back down
+  "OVERVIEW>SHEET": { mode: "in", transform: "translateX(100%)" }, // open a game
+  "NEW_GAME>SHEET": { mode: "in", transform: "translateX(100%)" },
+  "OVERVIEW>NEW_GAME": { mode: "in", transform: "translateX(100%)" },
+  "SHEET>OVERVIEW": { mode: "out", transform: "translateX(100%)" }, // leave
+  "NEW_GAME>OVERVIEW": { mode: "out", transform: "translateX(100%)" },
+};
+
+let shownScreen = null;
+let screenSlide = null; // { anim, done } while a slide runs
+
 function showScreen(name) {
+  if (name === shownScreen) return;
+  const prev = shownScreen;
+  shownScreen = name;
+  if (screenSlide) {
+    screenSlide.anim.cancel();
+    screenSlide.done();
+  }
   Object.entries(els.screens).forEach(([key, el]) => {
     el.classList.toggle("active", key === name);
   });
+
+  const slide = prev && !reduceMotion() ? SLIDES[`${prev}>${name}`] : null;
+  if (!slide || !els.screens[prev].animate) return;
+  const prevEl = els.screens[prev];
+  const moving = slide.mode === "in" ? els.screens[name] : prevEl;
+  prevEl.classList.add("leaving"); // stays visible underneath / while sliding out
+  moving.classList.add("moving"); // on top
+  const frames = [{ transform: "none" }, { transform: slide.transform }];
+  const anim = moving.animate(slide.mode === "in" ? frames.reverse() : frames, {
+    duration: slide.mode === "in" ? 340 : 280,
+    easing: slide.mode === "in" ? EASE_IN : EASE_OUT,
+  });
+  const done = () => {
+    prevEl.classList.remove("leaving");
+    moving.classList.remove("moving");
+    if (screenSlide && screenSlide.anim === anim) screenSlide = null;
+  };
+  screenSlide = { anim, done };
+  anim.onfinish = done;
 }
+
+// Restart a one-shot CSS animation class on an element.
+function replay(el, cls) {
+  el.classList.remove("bump", "shake", "pop");
+  void el.offsetWidth; // reflow, so the animation starts again
+  el.classList.add(cls);
+}
+
+// Totals roll from the shown number to the new one.
+function countTo(el, to, delay = 0) {
+  if (el._target === to) return;
+  el._target = to;
+  const token = (el._count = (el._count || 0) + 1);
+  const from = Number(el.textContent) || 0;
+  if (from === to || reduceMotion() || delay < 0) {
+    el.textContent = String(to);
+    return;
+  }
+  const start = performance.now() + delay;
+  const duration = 650;
+  const step = (now) => {
+    if (token !== el._count) return;
+    const p = Math.min(1, Math.max(0, (now - start) / duration));
+    const eased = 1 - Math.pow(1 - p, 3);
+    el.textContent = String(Math.round(from + (to - from) * eased));
+    if (p < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+// What the previous render showed, to animate only real changes.
+let lastScreen = null;
+let totalsKey = null; // game id + rounded setting the totals belong to
+let klopSeen = { key: null, wij: 0, zij: 0 }; // klopjes of the current round
+let editWatch = null; // { gameId, index, json } while an old round is corrected
+let flashIndex = null; // row to light up once (a corrected round)
 
 // "100♥" — the small note of what was played.
 function noteText(bid, trump) {
@@ -174,6 +262,12 @@ function renderSettings(state) {
   st.look.forEach((b) => b.classList.toggle("on", (b.dataset.light === "1") === state.light));
   const root = document.documentElement;
   if (root.classList.contains("light") !== state.light) {
+    // Colours crossfade instead of flipping (CSS: html.theme-fade).
+    if (!reduceMotion()) {
+      root.classList.add("theme-fade");
+      clearTimeout(renderSettings.fadeTimer);
+      renderSettings.fadeTimer = setTimeout(() => root.classList.remove("theme-fade"), 450);
+    }
     root.classList.toggle("light", state.light);
     // iOS status bar / browser chrome colour follows the page.
     els.themeMeta.forEach((m) => m.setAttribute("content", state.light ? "#ffffff" : "#111318"));
@@ -287,8 +381,14 @@ function renderSheet(state) {
   els.sheet.teamZij.textContent = game.teams.zij;
   els.sheet.playersWij.textContent = game.players ? teamPlayers(game, "wij").join(" & ") : "";
   els.sheet.playersZij.textContent = game.players ? teamPlayers(game, "zij").join(" & ") : "";
-  els.sheet.totalWij.textContent = String(totals.wij);
-  els.sheet.totalZij.textContent = String(totals.zij);
+  // Count up after a round is saved; a different game or the rounded/full
+  // switch just shows the numbers.
+  const key = `${game.id}|${rounded}`;
+  const roll = totalsKey === key;
+  totalsKey = key;
+  const delay = lastScreen === "ROUND_INPUT" ? 220 : 0; // after the score screen slid away
+  countTo(els.sheet.totalWij, totals.wij, roll ? delay : -1);
+  countTo(els.sheet.totalZij, totals.zij, roll ? delay : -1);
 
   els.sheet.rows.innerHTML = "";
   game.rounds.forEach((round, i) => {
@@ -297,6 +397,7 @@ function renderSheet(state) {
     row.className = "sheet-row";
     row.dataset.index = String(i); // tap to correct
     if (result && result.round === i) row.classList.add("winning");
+    if (flashIndex === i) row.classList.add("flash");
     // A line once everyone has dealt (every 4 rounds), like on paper.
     if ((i + 1) % ROUNDS_PER_CYCLE === 0) row.classList.add("cycle-end");
     TEAMS.forEach((team) => {
@@ -315,6 +416,12 @@ function renderSheet(state) {
 
   // The round being played: highlighted, tap to correct the start; each
   // team's klopjes so far, tap to take the last one back.
+  flashIndex = null;
+
+  // A klopje just added: its chip bounces once.
+  const roundKey = c ? `${game.id}|${n}` : null;
+  if (klopSeen.key !== roundKey) klopSeen = { key: roundKey, wij: 0, zij: 0 };
+
   if (c) {
     const row = document.createElement("div");
     row.className = "sheet-row current";
@@ -330,8 +437,10 @@ function renderSheet(state) {
         chip.className = "klop-chip";
         chip.dataset.klopUndo = team;
         chip.textContent = `+${klop} ↶`;
+        if (klop > klopSeen[team]) chip.classList.add("pop");
         cell.appendChild(chip);
       }
+      klopSeen[team] = klop;
       row.appendChild(cell);
     });
     els.sheet.rows.appendChild(row);
@@ -353,7 +462,16 @@ function renderSheet(state) {
   els.sheet.mainButton.classList.toggle("hidden", showResult);
   els.sheet.result.classList.toggle("hidden", !showResult);
   if (showResult) {
-    els.sheet.resultTitle.textContent = `🏆 ${game.teams[result.winner]} win!`;
+    // Rebuilt only when it changes, so the trophy bounces once.
+    const title = `${game.teams[result.winner]} win!`;
+    if (els.sheet.resultTitle.dataset.title !== title) {
+      els.sheet.resultTitle.dataset.title = title;
+      els.sheet.resultTitle.innerHTML = "";
+      const trophy = document.createElement("span");
+      trophy.className = "trophy";
+      trophy.textContent = "🏆";
+      els.sheet.resultTitle.append(trophy, ` ${title}`);
+    }
     els.sheet.resultScore.textContent = `${result.totals.wij} – ${result.totals.zij}`;
   }
 
@@ -410,6 +528,8 @@ function renderRound(state) {
   const name = (team) => game.teams[team];
 
   r.title.textContent = roundTitle(state);
+  // Only animate changes made on this screen, not what it opens with.
+  const live = lastScreen === "ROUND_INPUT";
   r.summary.innerHTML = "";
   const what = document.createElement("span");
   what.textContent = `${name(c.playing)} play `;
@@ -431,6 +551,7 @@ function renderRound(state) {
     let points = "";
     if (d.pit) points = String(d.pit === team ? total : 0);
     else if (d.digits !== "") points = String(d.entryTeam === team ? Number(d.digits) : total - Number(d.digits));
+    if (live && points !== t.points.textContent && points !== "") replay(t.points, "bump");
     t.points.textContent = points;
     t.points.classList.toggle("active", !d.pit && d.entryTeam === team);
     t.points.disabled = Boolean(d.pit);
@@ -449,12 +570,17 @@ function renderRound(state) {
 
     let score = "";
     if (preview) score = preview.nat && c.playing === team ? "nat" : String(preview[team]);
+    if (live && score !== t.score.textContent && score !== "") {
+      replay(t.score, score === "nat" ? "shake" : "bump");
+    }
     t.score.textContent = score;
     t.score.classList.toggle("flag", score === "nat");
   });
 
   r.pad.classList.toggle("disabled", Boolean(d.pit));
 
+  // Save lights up (and pops) the moment it can be used.
+  if (live && r.saveButton.disabled && preview) replay(r.saveButton, "pop");
   r.saveButton.disabled = !preview;
 }
 
@@ -472,6 +598,21 @@ function questionText({ game, active: c, draft: d, preview }) {
 }
 
 export function render(state) {
+  // A corrected round lights up on the sheet after Save (not after Cancel).
+  if (state.screen === "ROUND_INPUT" && state.editIndex !== null && !editWatch) {
+    editWatch = {
+      gameId: state.game.id,
+      index: state.editIndex,
+      json: JSON.stringify(state.game.rounds[state.editIndex]),
+    };
+  }
+  if (state.screen === "SHEET" && editWatch) {
+    const now = state.game && state.game.id === editWatch.gameId ? state.game.rounds[editWatch.index] : null;
+    if (now && JSON.stringify(now) !== editWatch.json && !reduceMotion()) flashIndex = editWatch.index;
+    editWatch = null;
+  }
+  if (state.screen !== "ROUND_INPUT" && state.screen !== "SHEET") editWatch = null;
+
   showScreen(state.screen);
   renderSettings(state);
   if (state.screen === "OVERVIEW") renderOverview(state);
@@ -480,4 +621,5 @@ export function render(state) {
   if (state.screen === "SHEET") renderSheet(state);
   if (state.screen === "ROUND_INPUT") renderRound(state);
   renderPanel(state);
+  lastScreen = state.screen;
 }
